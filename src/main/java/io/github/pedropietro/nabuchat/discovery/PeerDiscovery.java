@@ -68,15 +68,21 @@ public class PeerDiscovery {
             address = Multiaddr.fromString(multiaddr.strip());
             peer = address.getPeerId();
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("Invalid multiaddr: " + multiaddr, e);
+            throw new IllegalArgumentException("Multiaddr inválido: " + multiaddr, e);
         }
         if (peer == null) {
-            throw new IllegalArgumentException("The multiaddr must end in /p2p/<peer id>: " + multiaddr);
+            throw new IllegalArgumentException("O multiaddr precisa terminar em /p2p/<peer id>: " + multiaddr);
         }
         if (peer.equals(ipfs.node.getPeerId())) {
-            throw new IllegalArgumentException("That is this node's own address");
+            throw new IllegalArgumentException("Esse é o endereço deste próprio nó");
         }
-        return dial(peer, address).thenApply(PeerId::toBase58);
+        return dial(peer, address)
+                .handle((connected, failure) -> {
+                    if (failure != null) {
+                        throw new PeerUnreachableException(multiaddr, failure);
+                    }
+                    return connected.toBase58();
+                });
     }
 
     private CompletableFuture<PeerId> dial(PeerId peer, Multiaddr... addresses) {

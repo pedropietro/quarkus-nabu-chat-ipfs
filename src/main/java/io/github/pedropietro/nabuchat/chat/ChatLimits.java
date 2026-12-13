@@ -29,10 +29,10 @@ public final class ChatLimits {
             return null;
         }
         if (trimmed.length() > MAX_NICKNAME_LENGTH) {
-            throw new IllegalArgumentException("Nickname must have at most " + MAX_NICKNAME_LENGTH + " characters");
+            throw new IllegalArgumentException("O apelido pode ter no máximo " + MAX_NICKNAME_LENGTH + " caracteres");
         }
         if (trimmed.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("Nickname must not contain control characters");
+            throw new IllegalArgumentException("O apelido não pode ter caracteres de controle");
         }
         return trimmed;
     }
@@ -44,10 +44,10 @@ public final class ChatLimits {
      */
     public static String validateText(String text) {
         if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("Message text must not be blank");
+            throw new IllegalArgumentException("A mensagem não pode ficar vazia");
         }
         if (text.length() > MAX_TEXT_LENGTH) {
-            throw new IllegalArgumentException("Message text must have at most " + MAX_TEXT_LENGTH + " characters");
+            throw new IllegalArgumentException("A mensagem pode ter no máximo " + MAX_TEXT_LENGTH + " caracteres");
         }
         return text;
     }

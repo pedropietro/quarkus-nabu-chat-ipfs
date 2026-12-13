@@ -152,7 +152,7 @@ public final class ChatRoom implements AutoCloseable {
                 now.toEpochMilli(), sig, 0);
         byte[] body = json.writeValueAsBytes(envelope);
         if (body.length > ChatLimits.MAX_PAYLOAD_BYTES) {
-            throw new IllegalArgumentException("Message is too large");
+            throw new IllegalArgumentException("A mensagem é grande demais");
         }
         markSeen(localPeerId, id);
         ChatMessage message = new ChatMessage(localPeerId + "/" + id, localPeerId, Optional.ofNullable(nick), text, now, true);

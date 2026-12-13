@@ -2,7 +2,24 @@
 
 Chat público ponto a ponto que roda um nó IPFS embutido ([Peergos Nabu](https://github.com/Peergos/nabu)) dentro de uma aplicação Quarkus, através da extensão [quarkus-ipfs](https://github.com/pedropietro/quarkus-ipfs). A interface é um app Angular servido pelo [Quarkus Quinoa](https://github.com/quarkiverse/quarkus-quinoa). Inspirado no [nabu-chat](https://github.com/Peergos/nabu-chat).
 
-> Em construção. O núcleo P2P do chat já funciona (sala pública, mensagens assinadas, descoberta de peers), mas a interface ainda só mostra o estado do nó. A API e a tela do chat chegam no próximo passo.
+![Nabu Chat com duas instâncias conversando](docs/screenshot.png)
+
+## Usar
+
+1. Rode a aplicação (veja abaixo) e abra <http://localhost:8080>.
+2. Se quiser, escolha um apelido. Ele fica salvo no navegador.
+3. Para falar com alguém, copie um dos seus endereços e envie para a pessoa colar em **Conectar a um peer**, ou cole o endereço dela. Com o DHT ligado, nós de chat também se encontram sozinhos depois de alguns minutos.
+4. Mensagens assinadas chegam a todos os peers da sala, inclusive aos que só estão ligados a você por outro peer.
+
+Para testar duas instâncias na mesma máquina:
+
+```shell
+./mvnw package
+NABU_CHAT_IDENTITY_FILE=/tmp/a.key NABU_CHAT_SWARM_PORT=4101 QUARKUS_HTTP_PORT=8081 java -jar target/quarkus-app/quarkus-run.jar
+NABU_CHAT_IDENTITY_FILE=/tmp/b.key NABU_CHAT_SWARM_PORT=4102 QUARKUS_HTTP_PORT=8082 java -jar target/quarkus-app/quarkus-run.jar
+```
+
+Abra <http://localhost:8081> e <http://localhost:8082>, copie um endereço `/ip4/127.0.0.1/...` de uma e cole na outra.
 
 ## Como funciona
 
@@ -53,7 +70,11 @@ As demais opções do nó seguem as chaves `quarkus.ipfs.*` da extensão.
 
 | Caminho | Descrição |
 | --- | --- |
-| `GET /api/node` | Peer ID, endereços e peers conectados do nó local. |
+| `GET /api/node` | Peer ID, apelido, endereços para compartilhar, conexões e peers na sala. |
+| `POST /api/messages` | Envia `{"text": "..."}` para a sala. |
+| `PUT /api/nickname` | Troca o apelido: `{"nickname": "..."}` (vazio ou `null` remove). |
+| `POST /api/peers` | Conecta a `{"multiaddr": "/ip4/.../p2p/<peer id>"}`. |
+| `WS /ws/chat` | Mensagens novas, enviadas e recebidas, em JSON. |
 | `GET /q/health` | Health check, incluindo o estado do nó IPFS. |
 
 ## Testes
@@ -67,5 +88,5 @@ As demais opções do nó seguem as chaves `quarkus.ipfs.*` da extensão.
 
 1. Esqueleto do projeto ✓
 2. Núcleo P2P do chat: protocolo próprio, mensagens assinadas e apelidos opcionais, descoberta manual e por DHT ✓
-3. WebSocket, API REST e interface do chat
+3. WebSocket, API REST e interface do chat ✓
 4. Imagens de container, docker-compose com dois nós e release
