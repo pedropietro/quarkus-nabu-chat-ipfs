@@ -18,6 +18,9 @@ async function openUi(browser: Browser, baseUrl: string): Promise<Page> {
   const page = await context.newPage();
   await page.goto('/');
   await expect(page.getByTestId('peer-id')).toBeVisible();
+  // The room status shows once the WebSocket is open. Messages sent before that are not replayed,
+  // so tests must not send anything until then.
+  await expect(page.getByText(/\d+ peers? na sala/)).toBeVisible();
   return page;
 }
 
@@ -66,8 +69,11 @@ test.describe('two nodes chatting through the UI', () => {
   // Nodes on the same machine may already have found each other on the local network; pasting the
   // address must work either way.
   test('connects A to B by pasting B’s address', async () => {
-    const address = b.addresses.find((addr) => addr.startsWith('/ip4/127.0.0.1/'));
-    expect(address, 'B lists a loopback address').toBeDefined();
+    // Any of B's IPv4 addresses is on this machine; prefer loopback when B lists it.
+    const address =
+      b.addresses.find((addr) => addr.startsWith('/ip4/127.0.0.1/')) ??
+      b.addresses.find((addr) => addr.startsWith('/ip4/'));
+    expect(address, `B lists an IPv4 address: ${b.addresses.join(', ')}`).toBeDefined();
 
     await pageA.getByLabel('Multiaddr').fill(address!);
     await pageA.getByRole('button', { name: 'Conectar' }).click();
@@ -122,6 +128,7 @@ test.describe('two nodes chatting through the UI', () => {
   test('remembers the nickname after a reload', async () => {
     await pageA.reload();
     await expect(pageA.getByLabel('Apelido')).toHaveValue('Ana');
+    await expect(pageA.getByText(/\d+ peers? na sala/)).toBeVisible();
     await pageA.getByLabel('Mensagem').fill('voltei');
     await pageA.getByLabel('Mensagem').press('Enter');
     await expect(messages(pageB).filter({ hasText: 'voltei' })).toContainText('Ana');
