@@ -26,7 +26,9 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: src/main/webui/package-lock.json
+          cache-dependency-path: |
+            src/main/webui/package-lock.json
+            e2e/package-lock.json
 
       - name: Test the Angular UI
         working-directory: src/main/webui
@@ -37,8 +39,15 @@ jobs:
       - name: Build and test the application
         run: ./mvnw -B verify
 
+      - name: End-to-end tests (two nodes chatting through the UI)
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+
   native:
-    # Builds the native executable and runs the *IT integration tests against it.
+    # Builds the native executable and runs the *IT integration and e2e tests against it.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -55,9 +64,18 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: src/main/webui/package-lock.json
+          cache-dependency-path: |
+            src/main/webui/package-lock.json
+            e2e/package-lock.json
 
       - name: Build the native executable and test it
         run: >-
           ./mvnw -B verify -Dnative -Dquarkus.native.container-build=true
           -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: End-to-end tests against the native executable
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          NABU_CHAT_E2E_APP="$(ls ../target/*-runner)" npx playwright test

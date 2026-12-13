@@ -130,6 +130,20 @@ Other node options follow the extension's `quarkus.ipfs.*` keys.
 ./mvnw verify -Dnative -Dquarkus.native.container-build=true  # *IT tests against the native executable
 ```
 
+### End-to-end tests
+
+In `e2e/`, [Playwright](https://playwright.dev) starts two nodes and chats between them through the UI in Chromium: connecting by pasting the address, nicknames, messages both ways, multi-line text, validation and the absence of history.
+
+```shell
+./mvnw package
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+To run them against the native executable: `NABU_CHAT_E2E_APP=../target/quarkus-nabu-chat-ipfs-1.0.0-SNAPSHOT-runner npx playwright test`. The nodes use ports 8181/8182 (HTTP) and 4181/4182 (swarm).
+
 ## Publishing a version
 
 Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it runs the tests, publishes the images `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:X.Y.Z` (and `latest`) and `:X.Y.Z-native` (and `native`), and creates the GitHub release with `nabu-chat-X.Y.Z.zip` (run it with `java -jar nabu-chat-X.Y.Z/quarkus-run.jar`) and the native executable `nabu-chat-X.Y.Z-linux-x86_64` attached.
