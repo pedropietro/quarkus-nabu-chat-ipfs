@@ -1,0 +1,35 @@
+<main class="shell">
+  <header>
+    <h1>Nabu Chat</h1>
+    <p class="tagline">Chat ponto a ponto sobre IPFS</p>
+  </header>
+
+  <section class="card" aria-live="polite">
+    <h2>Seu nó</h2>
+    @let v = view();
+    @switch (v.state) {
+      @case ('loading') {
+        <p>Iniciando o nó…</p>
+      }
+      @case ('error') {
+        <p class="error">Não foi possível falar com o nó local.</p>
+      }
+      @case ('ready') {
+        <dl>
+          <dt>Peer ID</dt>
+          <dd><code data-testid="peer-id">{{ v.node.peerId }}</code></dd>
+          <dt>Endereços</dt>
+          <dd>
+            <ul>
+              @for (address of v.node.addresses; track address) {
+                <li><code>{{ address }}</code></li>
+              }
+            </ul>
+          </dd>
+          <dt>Peers conectados</dt>
+          <dd>{{ v.node.peers.length }}</dd>
+        </dl>
+      }
+    }
+  </section>
+</main>
