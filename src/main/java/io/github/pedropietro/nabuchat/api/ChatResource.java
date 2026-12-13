@@ -1,9 +1,9 @@
 package io.github.pedropietro.nabuchat.api;
 
 import io.github.pedropietro.nabuchat.chat.ChatService;
+import io.github.pedropietro.nabuchat.discovery.NodeAddresses;
 import io.github.pedropietro.nabuchat.discovery.PeerDiscovery;
 import io.github.pedropietro.nabuchat.discovery.PeerUnreachableException;
-import io.quarkiverse.ipfs.runtime.SwarmService;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -14,15 +14,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.net.SocketException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import org.peergos.EmbeddedIpfs;
@@ -59,7 +51,7 @@ public class ChatResource {
     PeerDiscovery discovery;
 
     @Inject
-    SwarmService swarm;
+    NodeAddresses addresses;
 
     @Inject
     EmbeddedIpfs ipfs;
@@ -67,7 +59,7 @@ public class ChatResource {
     @GET
     @Path("/node")
     public NodeView node() {
-        return new NodeView(chat.peerId(), chat.nickname().orElse(null), shareableAddresses(),
+        return new NodeView(chat.peerId(), chat.nickname().orElse(null), addresses.shareable(),
                 connectedPeers(), chat.roomPeers().stream().sorted().toList());
     }
 
@@ -110,66 +102,5 @@ public class ChatResource {
                 .map(connection -> connection.secureSession().getRemoteId())
                 .distinct()
                 .count();
-    }
-
-    /**
-     * The node's listen addresses, with wildcard IPs replaced by this machine's IPv4 addresses, so
-     * they can be pasted into another node.
-     */
-    List<String> shareableAddresses() {
-        return shareable(swarm.getSwarmAddresses(), localIpv4Addresses());
-    }
-
-    /**
-     * Replaces wildcard listen addresses with one address per local IPv4.
-     *
-     * <p>The swarm listens on {@code /ip4/0.0.0.0}, but on a dual-stack host the socket is IPv6 and
-     * libp2p reports it as {@code /ip6/::}. That socket still accepts IPv4, so both wildcards map to
-     * the IPv4 addresses.
-     */
-    static List<String> shareable(List<String> listenAddresses, List<String> localIpv4) {
-        Set<String> result = new LinkedHashSet<>();
-        for (String address : listenAddresses) {
-            String rest = wildcardSuffix(address);
-            if (rest == null) {
-                result.add(address);
-            } else {
-                for (String ip : localIpv4) {
-                    result.add("/ip4/" + ip + rest);
-                }
-            }
-        }
-        return new ArrayList<>(result);
-    }
-
-    /** What follows the IP of a wildcard address, such as {@code /tcp/4001/p2p/...}, or null. */
-    private static String wildcardSuffix(String address) {
-        for (String wildcard : List.of("/ip4/0.0.0.0/", "/ip6/::/")) {
-            if (address.startsWith(wildcard)) {
-                return address.substring(wildcard.length() - 1);
-            }
-        }
-        return null;
-    }
-
-    private static List<String> localIpv4Addresses() {
-        List<String> ips = new ArrayList<>();
-        try {
-            for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                if (!nic.isUp()) {
-                    continue;
-                }
-                for (InetAddress address : Collections.list(nic.getInetAddresses())) {
-                    if (address instanceof Inet4Address) {
-                        ips.add(address.getHostAddress());
-                    }
-                }
-            }
-        } catch (SocketException e) {
-            ips.add("127.0.0.1");
-        }
-        // Non-loopback first: those are the ones another machine can use.
-        ips.sort((a, b) -> Boolean.compare(a.startsWith("127."), b.startsWith("127.")));
-        return ips;
     }
 }
