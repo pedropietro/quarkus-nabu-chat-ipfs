@@ -31,12 +31,12 @@ public record IdentityKeyFile(Path path) {
             String key = Base64.getEncoder()
                     .encodeToString(KeyKt.marshalPrivateKey(Ed25519Kt.generateEd25519KeyPair().getFirst()));
             try {
-                Files.writeString(path, key + "\n", StandardCharsets.US_ASCII, StandardOpenOption.CREATE_NEW,
-                        StandardOpenOption.WRITE);
+                create();
             } catch (FileAlreadyExistsException raced) {
                 return read();
             }
-            restrictPermissions();
+            Files.writeString(path, key + "\n", StandardCharsets.US_ASCII, StandardOpenOption.WRITE,
+                    StandardOpenOption.TRUNCATE_EXISTING);
             return key;
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read or create the identity key file " + path, e);
@@ -53,11 +53,13 @@ public record IdentityKeyFile(Path path) {
         return key;
     }
 
-    private void restrictPermissions() {
+    /** Creates the empty file, owner-only from the start on POSIX file systems. */
+    private void create() throws IOException {
         try {
-            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"));
-        } catch (UnsupportedOperationException | IOException e) {
-            // Not a POSIX file system (Windows): keep the default permissions.
+            Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException notPosix) {
+            // Windows: the file inherits the ACL of the user's profile directory.
+            Files.createFile(path);
         }
     }
 }

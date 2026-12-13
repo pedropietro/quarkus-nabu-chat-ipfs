@@ -10,7 +10,7 @@ import java.util.Optional;
  * forged. The nickname travels inside the signed payload, so it is the one the author chose, but
  * nicknames are not unique: the UI shows them next to the Peer ID.
  *
- * @param id       unique id of the message in the room (author Peer ID and sequence number)
+ * @param id       unique id of the message in the room: author Peer ID and the id the author chose
  * @param peerId   base58 Peer ID of the author
  * @param nickname nickname chosen by the author, if any
  * @param text     message text

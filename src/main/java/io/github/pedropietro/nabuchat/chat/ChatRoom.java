@@ -154,8 +154,8 @@ public final class ChatRoom implements AutoCloseable {
         if (body.length > ChatLimits.MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("Message is too large");
         }
-        markSeen(id);
-        ChatMessage message = new ChatMessage(id, localPeerId, Optional.ofNullable(nick), text, now, true);
+        markSeen(localPeerId, id);
+        ChatMessage message = new ChatMessage(localPeerId + "/" + id, localPeerId, Optional.ofNullable(nick), text, now, true);
         return broadcast(body, null).thenApply(ignored -> message);
     }
 
@@ -197,12 +197,12 @@ public final class ChatRoom implements AutoCloseable {
             return HttpResponseStatus.BAD_REQUEST;
         }
         ChatEnvelope envelope = parsed.get();
-        if (!markSeen(envelope.id())) {
+        if (!markSeen(envelope.from(), envelope.id())) {
             return HttpResponseStatus.OK; // duplicate
         }
         if (!envelope.from().equals(localPeerId)) {
             try {
-                listener.accept(new ChatMessage(envelope.id(), envelope.from(),
+                listener.accept(new ChatMessage(envelope.from() + "/" + envelope.id(), envelope.from(),
                         Optional.ofNullable(ChatLimits.normalizeNickname(envelope.nick())), envelope.text(),
                         Instant.ofEpochMilli(envelope.ts()), false));
             } catch (RuntimeException e) {
@@ -247,10 +247,14 @@ public final class ChatRoom implements AutoCloseable {
         }
     }
 
-    /** Records an id; returns false if it was already seen. */
-    private boolean markSeen(String id) {
+    /**
+     * Records a message; returns false if it was already seen. Ids are chosen by authors, so they
+     * are scoped to the verified author: nobody can suppress another author's message by reusing
+     * its id.
+     */
+    private boolean markSeen(String author, String id) {
         synchronized (seen) {
-            return seen.put(id, Boolean.TRUE) == null;
+            return seen.put(author + "/" + id, Boolean.TRUE) == null;
         }
     }
 
