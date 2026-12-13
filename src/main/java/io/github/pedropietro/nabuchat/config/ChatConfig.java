@@ -35,6 +35,17 @@ public interface ChatConfig {
         /** Multiaddrs, each ending in {@code /p2p/<peer id>}, to dial at startup. */
         Optional<List<String>> peers();
 
+        /**
+         * Base URLs of other nabu-chat nodes, such as {@code http://node-a:8080}, to join at startup.
+         * Their addresses are read from {@code /api/node}, so their Peer IDs need not be known ahead,
+         * which suits containers started together.
+         */
+        Optional<List<String>> nodes();
+
+        /** How long to keep trying to reach each node in {@link #nodes()} at startup. */
+        @WithDefault("2m")
+        Duration nodesTimeout();
+
         Dht dht();
 
         interface Dht {

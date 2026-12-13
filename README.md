@@ -1,5 +1,7 @@
 # Nabu Chat (Quarkus + IPFS)
 
+**Português** · [English](README.en.md)
+
 Chat público ponto a ponto que roda um nó IPFS embutido ([Peergos Nabu](https://github.com/Peergos/nabu)) dentro de uma aplicação Quarkus, através da extensão [quarkus-ipfs](https://github.com/pedropietro/quarkus-ipfs). A interface é um app Angular servido pelo [Quarkus Quinoa](https://github.com/quarkiverse/quarkus-quinoa). Inspirado no [nabu-chat](https://github.com/Peergos/nabu-chat).
 
 ![Nabu Chat com duas instâncias conversando](docs/screenshot.png)
@@ -10,6 +12,29 @@ Chat público ponto a ponto que roda um nó IPFS embutido ([Peergos Nabu](https:
 2. Se quiser, escolha um apelido. Ele fica salvo no navegador.
 3. Para falar com alguém, copie um dos seus endereços e envie para a pessoa colar em **Conectar a um peer**, ou cole o endereço dela. Com o DHT ligado, nós de chat também se encontram sozinhos depois de alguns minutos.
 4. Mensagens assinadas chegam a todos os peers da sala, inclusive aos que só estão ligados a você por outro peer.
+
+## Rodar com Docker
+
+Cada release publica a imagem `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs`:
+
+```shell
+docker run --rm -p 8080:8080 -p 4001:4001 -v nabu-chat:/data ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:latest
+```
+
+A porta 8080 serve a interface e a API; a 4001 é a do swarm libp2p, que outros peers precisam alcançar. A chave do nó fica no volume `/data`, então o Peer ID se mantém entre reinícios. Todas as variáveis da [configuração](#configuração) valem com `-e`.
+
+### Dois nós com docker compose
+
+O `compose.yaml` sobe dois nós, `ana` e `bruno`, que entram na mesma sala sozinhos: o segundo lê os endereços do primeiro em `/api/node` (`NABU_CHAT_DISCOVERY_NODES`), sem precisar copiar Peer ID.
+
+```shell
+./mvnw package
+docker compose up --build
+```
+
+Abra <http://localhost:8081> e <http://localhost:8082> e converse entre as duas abas. Para usar a imagem publicada em vez de construir: `NABU_CHAT_IMAGE=ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:latest docker compose up --no-build`.
+
+## Duas instâncias sem Docker
 
 Para testar duas instâncias na mesma máquina:
 
@@ -28,6 +53,7 @@ Abra <http://localhost:8081> e <http://localhost:8082>, copie um endereço `/ip4
 - **Sem histórico**: nada é gravado. Quem entra na sala só vê as mensagens enviadas a partir dali.
 - **Descoberta de peers**:
   - *Manual*: conectar a um multiaddr (`/ip4/…/tcp/…/p2p/<peer id>`) que alguém compartilhou, ou listar peers em `NABU_CHAT_DISCOVERY_PEERS`.
+  - *Nós conhecidos*: listar em `NABU_CHAT_DISCOVERY_NODES` a URL HTTP de outro nó; o endereço é lido da API dele. Útil quando os nós sobem juntos, como no docker compose.
   - *DHT*: cada nó se anuncia no DHT do IPFS como provedor de um CID fixo de encontro (derivado de `nabu-chat/public/v1`) e conecta aos outros provedores que encontra. A busca percorre o DHT até os peers mais próximos dessa chave, onde os anúncios ficam guardados.
 
 ## Requisitos
@@ -61,6 +87,7 @@ java -jar target/quarkus-app/quarkus-run.jar
 | `NABU_CHAT_IDENTITY_PERSIST` | `true` | `false` gera uma identidade nova a cada início. |
 | `NABU_CHAT_NICKNAME` | (nenhum) | Apelido inicial. |
 | `NABU_CHAT_DISCOVERY_PEERS` | (nenhum) | Multiaddrs separados por vírgula para conectar ao iniciar. |
+| `NABU_CHAT_DISCOVERY_NODES` | (nenhum) | URLs de outros nós (`http://host:8080`) separadas por vírgula. Ao iniciar, lê os endereços de cada um em `/api/node` e conecta, tentando de novo até `NABU_CHAT_DISCOVERY_NODES_TIMEOUT` (padrão `2m`). |
 | `NABU_CHAT_DISCOVERY_DHT_ENABLED` | `true` | Anuncia e procura nós de chat no DHT do IPFS. |
 | `NABU_CHAT_DISCOVERY_DHT_INTERVAL` | `1m` | Intervalo entre anúncios e buscas no DHT. |
 
@@ -84,9 +111,12 @@ As demais opções do nó seguem as chaves `quarkus.ipfs.*` da extensão.
 (cd src/main/webui && npm test -- --watch=false)  # interface Angular
 ```
 
-## Roteiro
+## Publicar uma versão
 
-1. Esqueleto do projeto ✓
-2. Núcleo P2P do chat: protocolo próprio, mensagens assinadas e apelidos opcionais, descoberta manual e por DHT ✓
-3. WebSocket, API REST e interface do chat ✓
-4. Imagens de container, docker-compose com dois nós e release
+Criar uma tag `vX.Y.Z` dispara `.github/workflows/release.yml`: roda os testes, publica a imagem `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:X.Y.Z` (e `latest`) e cria a release no GitHub com `nabu-chat-X.Y.Z.zip` (rode com `java -jar nabu-chat-X.Y.Z/quarkus-run.jar`).
+
+```shell
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+Executável nativo (GraalVM) ainda não é suportado: o Nabu e o jvm-libp2p precisariam de configuração de reflexão própria.
