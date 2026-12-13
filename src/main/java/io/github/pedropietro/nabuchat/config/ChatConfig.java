@@ -1,0 +1,55 @@
+package io.github.pedropietro.nabuchat.config;
+
+import io.smallrye.config.ConfigMapping;
+import io.smallrye.config.WithDefault;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+
+/** Settings of the chat app, under {@code nabu-chat.*}. */
+@ConfigMapping(prefix = "nabu-chat")
+public interface ChatConfig {
+
+    /** Nickname shown next to this node's messages until the user picks another. */
+    Optional<String> nickname();
+
+    Identity identity();
+
+    Discovery discovery();
+
+    interface Identity {
+
+        /**
+         * Keep the node's key in a file so the Peer ID survives restarts. Read by
+         * {@link io.github.pedropietro.nabuchat.identity.IdentityConfigSourceFactory}.
+         */
+        @WithDefault("true")
+        boolean persist();
+
+        /** Key file; defaults to {@code ~/.nabu-chat/identity.key}. */
+        Optional<String> file();
+    }
+
+    interface Discovery {
+
+        /** Multiaddrs, each ending in {@code /p2p/<peer id>}, to dial at startup. */
+        Optional<List<String>> peers();
+
+        Dht dht();
+
+        interface Dht {
+
+            /** Announce this node in the IPFS DHT and look for other chat nodes there. */
+            @WithDefault("true")
+            boolean enabled();
+
+            /** Time between two announcements and lookups. */
+            @WithDefault("1m")
+            Duration interval();
+
+            /** Most chat nodes to ask the DHT for in one lookup. */
+            @WithDefault("20")
+            int maxPeers();
+        }
+    }
+}
