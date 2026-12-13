@@ -9,6 +9,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -43,17 +44,24 @@ class DhtAnnouncementTest {
         try (TestPeers.Peer relay = TestPeers.start(); TestPeers.Peer other = TestPeers.start()) {
             connectToRelay(relay);
             other.connect(relay);
-            discovery.announce();
-
             List<String> announced = List.of();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
             while (announced.isEmpty() && System.nanoTime() < deadline) {
-                List<PeerAddresses> providers = other.ipfs().dht
-                        .findProviders(Rendezvous.CID, other.ipfs().node, 10).get(30, TimeUnit.SECONDS);
+                // Right after connecting, the DHT routing table may not list the relay yet, and then
+                // the announcement reaches nobody; in production it is repeated every interval.
+                discovery.announce();
+                // The record lands on whichever peers are closest to the key, and a node does not look
+                // in its own store when it searches, so ask from both other nodes.
+                List<PeerAddresses> providers = new ArrayList<>();
+                for (TestPeers.Peer peer : List.of(relay, other)) {
+                    providers.addAll(peer.ipfs().dht
+                            .findProviders(Rendezvous.CID, peer.ipfs().node, 10).get(30, TimeUnit.SECONDS));
+                }
                 announced = providers.stream()
                         .filter(p -> p.peerId.toBase58().equals(chat.peerId()))
                         .flatMap(p -> p.addresses.stream())
                         .map(Object::toString)
+                        .distinct()
                         .toList();
                 if (announced.isEmpty()) {
                     Thread.sleep(500);

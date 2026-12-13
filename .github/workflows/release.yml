@@ -1,8 +1,8 @@
 name: Release
 
 # Push a tag such as v1.0.0 to publish:
-# - the GitHub release, with the runnable application (nabu-chat-<version>.zip) attached;
-# - the native executable for Linux x86-64 (nabu-chat-<version>-linux-x86_64), also attached;
+# - the GitHub release, with the runnable application (quarkus-nabu-chat-ipfs-<version>.zip) attached;
+# - the native executable for Linux x86-64 (quarkus-nabu-chat-ipfs-<version>-linux-x86_64), also attached;
 # - the container images ghcr.io/<owner>/<repo>:<version> and :latest (JVM),
 #   and :<version>-native and :native (native executable).
 on:
@@ -52,8 +52,8 @@ jobs:
 
       - name: Package the application
         run: |
-          cp -r target/quarkus-app "nabu-chat-$VERSION"
-          zip -qr "nabu-chat-$VERSION.zip" "nabu-chat-$VERSION"
+          cp -r target/quarkus-app "quarkus-nabu-chat-ipfs-$VERSION"
+          zip -qr "quarkus-nabu-chat-ipfs-$VERSION.zip" "quarkus-nabu-chat-ipfs-$VERSION"
 
       - name: Build the JVM image
         run: |
@@ -74,7 +74,7 @@ jobs:
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.version=$VERSION" \
             -t "$IMAGE:$VERSION-native" -t "$IMAGE:native" .
-          cp target/*-runner "nabu-chat-$VERSION-linux-x86_64"
+          cp target/*-runner "quarkus-nabu-chat-ipfs-$VERSION-linux-x86_64"
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           for tag in "$VERSION" latest "$VERSION-native" native; do
             docker push "$IMAGE:$tag"
@@ -84,6 +84,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "nabu-chat-$VERSION.zip" "nabu-chat-$VERSION-linux-x86_64" \
-            --title "nabu-chat $VERSION" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" "quarkus-nabu-chat-ipfs-$VERSION.zip" "quarkus-nabu-chat-ipfs-$VERSION-linux-x86_64" \
+            --title "quarkus-nabu-chat-ipfs $VERSION" --generate-notes \
             --notes "Imagens / images: \`docker pull $IMAGE:$VERSION\` (JVM), \`docker pull $IMAGE:$VERSION-native\` (nativo / native)"
