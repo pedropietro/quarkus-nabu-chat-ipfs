@@ -2,6 +2,7 @@ package io.github.pedropietro.nabuchat.chat;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 
 /**
  * Wire format of a chat message, version {@value #VERSION}.
@@ -20,6 +21,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  * @param sig  base64 signature of {@link Signed} with the author's key
  * @param hops number of relays so far
  */
+// Serialized by ChatRoom's own JsonMapper, so the native image needs it registered explicitly.
+@RegisterForReflection
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ChatEnvelope(int v, String id, String from, String pub, String nick, String text, long ts, String sig,
         int hops) {
@@ -27,6 +30,7 @@ public record ChatEnvelope(int v, String id, String from, String pub, String nic
     public static final int VERSION = 1;
 
     /** The signed part of the envelope. Field order is fixed so every node serializes it the same way. */
+    @RegisterForReflection
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonPropertyOrder({ "domain", "v", "id", "from", "nick", "text", "ts" })
     public record Signed(String domain, int v, String id, String from, String nick, String text, long ts) {

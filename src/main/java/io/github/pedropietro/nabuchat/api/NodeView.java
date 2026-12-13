@@ -1,5 +1,6 @@
 package io.github.pedropietro.nabuchat.api;
 
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import java.util.List;
 
 /**
@@ -11,6 +12,7 @@ import java.util.List;
  * @param connectedPeers number of libp2p peers connected, chat or not
  * @param roomPeers      Peer IDs of the connected peers in the chat room
  */
+@RegisterForReflection
 public record NodeView(String peerId, String nickname, List<String> addresses, int connectedPeers,
         List<String> roomPeers) {
 }

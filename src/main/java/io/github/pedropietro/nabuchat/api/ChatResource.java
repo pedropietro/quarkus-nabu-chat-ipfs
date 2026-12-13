@@ -4,6 +4,7 @@ import io.github.pedropietro.nabuchat.chat.ChatService;
 import io.github.pedropietro.nabuchat.discovery.PeerDiscovery;
 import io.github.pedropietro.nabuchat.discovery.PeerUnreachableException;
 import io.quarkiverse.ipfs.runtime.SwarmService;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -35,15 +36,19 @@ import org.peergos.EmbeddedIpfs;
 @Consumes(MediaType.APPLICATION_JSON)
 public class ChatResource {
 
+    @RegisterForReflection
     public record SendRequest(String text) {
     }
 
+    @RegisterForReflection
     public record NicknameRequest(String nickname) {
     }
 
+    @RegisterForReflection
     public record ConnectRequest(String multiaddr) {
     }
 
+    @RegisterForReflection
     public record ConnectResult(String peerId) {
     }
 
