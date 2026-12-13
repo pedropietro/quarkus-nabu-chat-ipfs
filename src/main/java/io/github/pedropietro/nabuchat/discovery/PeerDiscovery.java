@@ -21,6 +21,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import org.jboss.logging.Logger;
+import io.ipfs.multihash.Multihash;
 import org.peergos.EmbeddedIpfs;
 import org.peergos.PeerAddresses;
 import tools.jackson.databind.JsonNode;
@@ -56,6 +57,9 @@ public class PeerDiscovery {
 
     @Inject
     ChatConfig config;
+
+    @Inject
+    NodeAddresses addresses;
 
     void dialConfiguredPeers(@Observes StartupEvent event) {
         for (String address : config.discovery().peers().orElse(List.of())) {
@@ -183,7 +187,10 @@ public class PeerDiscovery {
     public int discoverViaDht() {
         Host host = ipfs.node;
         try {
-            ipfs.dht.provideBlock(Rendezvous.CID, host, PeerAddresses.fromHost(host))
+            // Not PeerAddresses.fromHost: that announces the wildcard listen address, which nobody can dial.
+            PeerAddresses self = new PeerAddresses(Multihash.deserialize(host.getPeerId().getBytes()),
+                    addresses.announced());
+            ipfs.dht.provideBlock(Rendezvous.CID, host, self)
                     .get(60, TimeUnit.SECONDS);
         } catch (Exception e) {
             LOG.debugf("Could not announce this node in the DHT: %s", e.getMessage());

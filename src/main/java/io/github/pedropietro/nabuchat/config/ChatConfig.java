@@ -42,6 +42,13 @@ public interface ChatConfig {
          */
         Optional<List<String>> nodes();
 
+        /**
+         * Addresses other nodes should dial, such as {@code /ip4/203.0.113.7/tcp/4001} for a public IP
+         * with the swarm port forwarded. Shown in the UI and announced in the DHT before the local
+         * addresses.
+         */
+        Optional<List<String>> announce();
+
         /** How long to keep trying to reach each node in {@link #nodes()} at startup. */
         @WithDefault("2m")
         Duration nodesTimeout();

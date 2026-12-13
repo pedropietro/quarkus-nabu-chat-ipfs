@@ -12,7 +12,7 @@ The UI text is in Brazilian Portuguese.
 
 1. Run the application (see below) and open <http://localhost:8080>.
 2. Pick a nickname if you like. It is saved in the browser.
-3. To talk to someone, copy one of your addresses and send it to them to paste into **Conectar a um peer** (connect to a peer), or paste theirs. With the DHT on, chat nodes also find each other on their own after a few minutes.
+3. To talk to someone, copy one of your addresses and send it to them to paste into **Conectar a um peer** (connect to a peer), or paste theirs. Nodes on the same local network find each other on their own within a minute, and over the internet the DHT finds them after a few minutes (see [How peers find each other](#how-peers-find-each-other)).
 4. Signed messages reach every peer in the room, including those only linked to you through another peer.
 
 ## Run with Docker
@@ -69,10 +69,37 @@ Open <http://localhost:8081> and <http://localhost:8082>, copy an `/ip4/127.0.0.
 - **Identity**: the embedded node's Peer ID is the chat identity. The key is kept in `~/.nabu-chat/identity.key` (created on first use, readable by the owner only), so the Peer ID does not change across restarts. The nickname is optional and signed with the message; since nicknames are not unique, the UI shows both.
 - **Public room**: messages travel as HTTP requests over libp2p streams, through Nabu's `/http` protocol, as in Peergos' nabu-chat. Each message is signed with the author's key and sent to every peer in the room. A node that receives a new message checks the signature, shows it and relays it to its other peers, so it crosses the network even when the author is not linked to everyone. Each node remembers recent ids to drop duplicates, and a hop counter limits relaying.
 - **No history**: nothing is stored. Someone joining the room only sees messages sent from then on.
-- **Peer discovery**:
-  - *Manual*: connect to a multiaddr (`/ip4/…/tcp/…/p2p/<peer id>`) someone shared, or list peers in `NABU_CHAT_DISCOVERY_PEERS`.
-  - *Known nodes*: list another node's HTTP URL in `NABU_CHAT_DISCOVERY_NODES`; its address is read from its API. Handy when nodes start together, as in docker compose.
-  - *DHT*: each node announces itself in the IPFS DHT as a provider of a fixed rendezvous CID (derived from `nabu-chat/public/v1`) and dials the other providers it finds. The lookup walks the DHT to the peers closest to that key, where the announcements are kept.
+- **Peer discovery**: see the section below.
+
+## How peers find each other
+
+A node joins the room once it has a libp2p connection to another chat node. Every 15 seconds it greets its connected peers (`/nabu-chat/v1/hello`); those that answer as chat nodes join the room, the others (plain IPFS nodes) are ignored. There are four ways to get that connection:
+
+| Way | Reach | Setup |
+| --- | --- | --- |
+| mDNS | same local network | none |
+| IPFS DHT | internet | none, but the node must be reachable |
+| Manual address | any network that can reach the node | paste the multiaddr or set `NABU_CHAT_DISCOVERY_PEERS` |
+| Another node's URL | whoever reaches the other node's HTTP API | `NABU_CHAT_DISCOVERY_NODES` |
+
+- **mDNS (local network)**: Nabu announces and looks for nodes through the `_ipfs-discovery._udp.local.` service (UDP multicast on port 5353) every minute and dials the ones it finds. Two nodes on the same network, or on the same machine, find each other within a minute, with no DHT and no bootstrap. This comes from Nabu and cannot be turned off through configuration. Networks that block multicast, such as many corporate or hotel networks and VPNs, prevent it.
+- **IPFS DHT**: with `NABU_CHAT_DISCOVERY_DHT_ENABLED=true` (the default), the node joins the public DHT through the IPFS bootstrap nodes. Every `NABU_CHAT_DISCOVERY_DHT_INTERVAL` (1 minute by default) it announces itself as a provider of a fixed rendezvous CID (derived from `nabu-chat/public/v1`) and dials the other providers it finds. The announcement carries the node's local IPv4 addresses and those in `NABU_CHAT_DISCOVERY_ANNOUNCE`. The first discovery can take a few minutes.
+- **Manual address**: in **Conectar a um peer** (connect to a peer), paste an address someone copied from **Seus endereços** (your addresses), `/ip4/…/tcp/…/p2p/<peer id>`. To always connect at startup, list the addresses in `NABU_CHAT_DISCOVERY_PEERS`.
+- **Another node's URL**: `NABU_CHAT_DISCOVERY_NODES=http://other-node:8080` reads the addresses from the other node's `/api/node` at startup and connects. Meant for nodes that start together, as in docker compose, when nobody knows the Peer ID beforehand.
+
+Nodes need not be linked to everyone: messages are relayed from peer to peer, so each node only needs a connection to one node in the room.
+
+### Connecting over the internet
+
+On the same local network everything works with no setup. Across networks, what matters is whether one side can open a TCP connection to the other's swarm port (`NABU_CHAT_SWARM_PORT`, 4001 by default):
+
+1. **At least one reachable node.** On a server with a public IP, open the swarm TCP port in the firewall. At home, behind a router, forward that port to the node's machine.
+2. **Announce the public address.** The node only knows its own local IPs. Give it the public one so it shows in **Seus endereços** and in the DHT: `NABU_CHAT_DISCOVERY_ANNOUNCE=/ip4/203.0.113.7/tcp/4001`. With Docker, publish the port with `-p 4001:4001`.
+3. **Connect.** Nodes behind NAT paste the reachable node's public address, or wait for the DHT to find it. Since messages are relayed, a single reachable node is enough as a meeting point for many nodes behind NAT.
+
+Nabu also ships AutoNAT, circuit relay v2 and DCUtR (hole punching), which in principle allow connections between two nodes behind NAT without opening ports. This has not been tested with this app; the reliable way is to have one reachable node.
+
+The HTTP port (8080) does not need to be exposed to peers: it serves the UI and the API, which have no authentication. Keep it reachable by you only.
 
 ## Requirements
 
@@ -106,6 +133,7 @@ java -jar target/quarkus-app/quarkus-run.jar
 | `NABU_CHAT_NICKNAME` | (none) | Initial nickname. |
 | `NABU_CHAT_DISCOVERY_PEERS` | (none) | Comma-separated multiaddrs to dial at startup. |
 | `NABU_CHAT_DISCOVERY_NODES` | (none) | Comma-separated URLs of other nodes (`http://host:8080`). At startup, reads each one's addresses from `/api/node` and connects, retrying for up to `NABU_CHAT_DISCOVERY_NODES_TIMEOUT` (default `2m`). |
+| `NABU_CHAT_DISCOVERY_ANNOUNCE` | (none) | Comma-separated addresses other nodes should dial, such as `/ip4/203.0.113.7/tcp/4001` (public IP with the swarm port open). Shown first in **Seus endereços** and included in the DHT announcement. |
 | `NABU_CHAT_DISCOVERY_DHT_ENABLED` | `true` | Announce and look for chat nodes in the IPFS DHT. |
 | `NABU_CHAT_DISCOVERY_DHT_INTERVAL` | `1m` | Time between DHT announcements and lookups. |
 

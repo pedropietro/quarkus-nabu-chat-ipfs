@@ -10,7 +10,7 @@ Chat público ponto a ponto que roda um nó IPFS embutido ([Peergos Nabu](https:
 
 1. Rode a aplicação (veja abaixo) e abra <http://localhost:8080>.
 2. Se quiser, escolha um apelido. Ele fica salvo no navegador.
-3. Para falar com alguém, copie um dos seus endereços e envie para a pessoa colar em **Conectar a um peer**, ou cole o endereço dela. Com o DHT ligado, nós de chat também se encontram sozinhos depois de alguns minutos.
+3. Para falar com alguém, copie um dos seus endereços e envie para a pessoa colar em **Conectar a um peer**, ou cole o endereço dela. Nós na mesma rede local se encontram sozinhos em até um minuto, e pela internet o DHT os encontra depois de alguns minutos (veja [Como os peers se encontram](#como-os-peers-se-encontram)).
 4. Mensagens assinadas chegam a todos os peers da sala, inclusive aos que só estão ligados a você por outro peer.
 
 ## Rodar com Docker
@@ -67,10 +67,37 @@ Abra <http://localhost:8081> e <http://localhost:8082>, copie um endereço `/ip4
 - **Identidade**: o Peer ID do nó embutido é a identidade no chat. A chave fica em `~/.nabu-chat/identity.key` (criada no primeiro uso, só o dono lê), então o Peer ID não muda entre reinícios. O apelido é opcional e vai assinado junto com a mensagem; como apelidos não são únicos, a interface mostra os dois.
 - **Sala pública**: as mensagens viajam como requisições HTTP sobre streams libp2p, pelo protocolo `/http` do Nabu, como no nabu-chat da Peergos. Cada mensagem é assinada com a chave do autor e enviada a todos os peers da sala. Quem recebe uma mensagem nova confere a assinatura, mostra e repassa aos seus outros peers, então ela atravessa a rede mesmo quando o autor não está ligado a todos. Cada nó lembra os ids recentes para descartar duplicatas, e um contador de saltos limita o repasse.
 - **Sem histórico**: nada é gravado. Quem entra na sala só vê as mensagens enviadas a partir dali.
-- **Descoberta de peers**:
-  - *Manual*: conectar a um multiaddr (`/ip4/…/tcp/…/p2p/<peer id>`) que alguém compartilhou, ou listar peers em `NABU_CHAT_DISCOVERY_PEERS`.
-  - *Nós conhecidos*: listar em `NABU_CHAT_DISCOVERY_NODES` a URL HTTP de outro nó; o endereço é lido da API dele. Útil quando os nós sobem juntos, como no docker compose.
-  - *DHT*: cada nó se anuncia no DHT do IPFS como provedor de um CID fixo de encontro (derivado de `nabu-chat/public/v1`) e conecta aos outros provedores que encontra. A busca percorre o DHT até os peers mais próximos dessa chave, onde os anúncios ficam guardados.
+- **Descoberta de peers**: veja a seção abaixo.
+
+## Como os peers se encontram
+
+Um nó entra na sala quando está conectado por libp2p a outro nó de chat. A cada 15 segundos ele cumprimenta os peers conectados (`/nabu-chat/v1/hello`); os que respondem como nós de chat entram na sala, os outros (nós IPFS comuns) são ignorados. Há quatro jeitos de chegar a essa conexão:
+
+| Jeito | Alcance | Precisa configurar? |
+| --- | --- | --- |
+| mDNS | mesma rede local | não |
+| DHT do IPFS | internet | não, mas o nó precisa ser alcançável |
+| Endereço manual | qualquer rede que alcance o nó | colar o multiaddr ou `NABU_CHAT_DISCOVERY_PEERS` |
+| URL de outro nó | quem alcança a API HTTP do outro nó | `NABU_CHAT_DISCOVERY_NODES` |
+
+- **mDNS (rede local)**: o Nabu anuncia e procura nós pelo serviço `_ipfs-discovery._udp.local.` (multicast UDP na porta 5353) a cada minuto e conecta aos que encontra. Dois nós na mesma rede, ou na mesma máquina, se encontram sozinhos em até um minuto, sem DHT e sem bootstrap. Isso vem do Nabu e não pode ser desligado pela configuração. Redes que bloqueiam multicast, como muitas redes corporativas, de hotel ou VPNs, impedem essa descoberta.
+- **DHT do IPFS**: com `NABU_CHAT_DISCOVERY_DHT_ENABLED=true` (padrão), o nó entra no DHT público pelos nós de bootstrap do IPFS. A cada `NABU_CHAT_DISCOVERY_DHT_INTERVAL` (padrão 1 minuto), ele se anuncia como provedor de um CID fixo de encontro (derivado de `nabu-chat/public/v1`) e conecta aos outros provedores que encontrar. O anúncio leva os endereços IPv4 locais do nó e os de `NABU_CHAT_DISCOVERY_ANNOUNCE`. A primeira descoberta pode levar alguns minutos.
+- **Endereço manual**: em **Conectar a um peer**, cole um endereço que outra pessoa copiou de **Seus endereços** (`/ip4/…/tcp/…/p2p/<peer id>`). Para conectar sempre ao iniciar, liste os endereços em `NABU_CHAT_DISCOVERY_PEERS`.
+- **URL de outro nó**: `NABU_CHAT_DISCOVERY_NODES=http://outro-no:8080` lê os endereços em `/api/node` do outro nó ao iniciar e conecta. Serve para nós que sobem juntos, como no docker compose, quando ninguém conhece o Peer ID de antemão.
+
+Não é preciso estar ligado a todos: as mensagens são repassadas de peer em peer, então basta cada nó estar conectado a pelo menos um nó da sala.
+
+### Conectar pela internet
+
+Na mesma rede local tudo funciona sem configuração. Entre redes diferentes, o que importa é se um dos lados consegue abrir uma conexão TCP com a porta do swarm do outro (`NABU_CHAT_SWARM_PORT`, padrão 4001):
+
+1. **Pelo menos um nó alcançável.** Em um servidor com IP público, libere a porta TCP do swarm no firewall. Em casa, atrás de um roteador, encaminhe essa porta para a máquina do nó.
+2. **Anuncie o endereço público.** O nó só conhece os próprios IPs locais. Informe o público para ele aparecer em **Seus endereços** e no DHT: `NABU_CHAT_DISCOVERY_ANNOUNCE=/ip4/203.0.113.7/tcp/4001`. Com Docker, publique a porta com `-p 4001:4001`.
+3. **Conecte.** Quem está atrás de NAT cola o endereço público do nó alcançável, ou espera o DHT achá-lo. Como as mensagens são repassadas, um único nó alcançável já serve de ponto de encontro para vários nós atrás de NAT.
+
+O Nabu também traz AutoNAT, circuit relay v2 e DCUtR (hole punching), que em princípio permitem conexões entre dois nós atrás de NAT sem abrir portas. Isso não foi testado com este app; o caminho garantido é ter um nó alcançável.
+
+A porta HTTP (8080) não precisa ficar exposta para os peers: ela serve a interface e a API, que não têm autenticação. Deixe-a acessível só para você.
 
 ## Requisitos
 
@@ -104,6 +131,7 @@ java -jar target/quarkus-app/quarkus-run.jar
 | `NABU_CHAT_NICKNAME` | (nenhum) | Apelido inicial. |
 | `NABU_CHAT_DISCOVERY_PEERS` | (nenhum) | Multiaddrs separados por vírgula para conectar ao iniciar. |
 | `NABU_CHAT_DISCOVERY_NODES` | (nenhum) | URLs de outros nós (`http://host:8080`) separadas por vírgula. Ao iniciar, lê os endereços de cada um em `/api/node` e conecta, tentando de novo até `NABU_CHAT_DISCOVERY_NODES_TIMEOUT` (padrão `2m`). |
+| `NABU_CHAT_DISCOVERY_ANNOUNCE` | (nenhum) | Endereços que outros nós devem usar, separados por vírgula, como `/ip4/203.0.113.7/tcp/4001` (IP público com a porta do swarm aberta). Aparecem primeiro em **Seus endereços** e vão no anúncio do DHT. |
 | `NABU_CHAT_DISCOVERY_DHT_ENABLED` | `true` | Anuncia e procura nós de chat no DHT do IPFS. |
 | `NABU_CHAT_DISCOVERY_DHT_INTERVAL` | `1m` | Intervalo entre anúncios e buscas no DHT. |
 
