@@ -101,7 +101,10 @@ export class App {
     this.sendError.set(null);
     this.api.send(text).subscribe({
       next: () => {
-        this.draft.set('');
+        // Keep anything typed while the message was on its way.
+        if (this.draft().trim() === text) {
+          this.draft.set('');
+        }
         this.sending.set(false);
       },
       error: (error: Error) => {

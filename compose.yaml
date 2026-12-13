@@ -1,0 +1,38 @@
+# Two nabu-chat nodes that join the same room on their own.
+#
+#   ./mvnw package          # builds target/quarkus-app, used by the image
+#   docker compose up --build
+#
+# Then open http://localhost:8081 and http://localhost:8082 and chat between them.
+# node-b reads node-a's addresses from its API (NABU_CHAT_DISCOVERY_NODES), so no Peer ID
+# has to be copied by hand. Each node keeps its key in its own volume.
+services:
+  node-a:
+    image: ${NABU_CHAT_IMAGE:-nabu-chat:local}
+    build:
+      context: .
+      dockerfile: src/main/docker/Dockerfile.jvm
+    environment:
+      NABU_CHAT_NICKNAME: ana
+    ports:
+      - "8081:8080"
+      - "4001:4001"
+    volumes:
+      - node-a:/data
+
+  node-b:
+    image: ${NABU_CHAT_IMAGE:-nabu-chat:local}
+    environment:
+      NABU_CHAT_NICKNAME: bruno
+      NABU_CHAT_DISCOVERY_NODES: http://node-a:8080
+    ports:
+      - "8082:8080"
+      - "4002:4001"
+    volumes:
+      - node-b:/data
+    depends_on:
+      - node-a
+
+volumes:
+  node-a:
+  node-b:

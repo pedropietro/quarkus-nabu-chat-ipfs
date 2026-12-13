@@ -10,6 +10,12 @@ import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -17,6 +23,8 @@ import java.util.concurrent.TimeUnit;
 import org.jboss.logging.Logger;
 import org.peergos.EmbeddedIpfs;
 import org.peergos.PeerAddresses;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Finds other chat nodes.
@@ -24,6 +32,8 @@ import org.peergos.PeerAddresses;
  * <ul>
  * <li><b>Manual</b>: dial a multiaddr someone shared, through {@link #connect(String)} or
  * {@code nabu-chat.discovery.peers} at startup.</li>
+ * <li><b>Known nodes</b>: read the addresses of another node from its HTTP API
+ * ({@code nabu-chat.discovery.nodes}) and dial them, for nodes started together.</li>
  * <li><b>DHT</b>: every node announces itself as a provider of {@link Rendezvous#CID} in the IPFS
  * DHT and dials the other providers it finds. The lookup walks the DHT towards the peers closest to
  * that key, which is where the announcements are kept.</li>
@@ -34,6 +44,9 @@ public class PeerDiscovery {
 
     private static final Logger LOG = Logger.getLogger(PeerDiscovery.class);
     private static final long DIAL_TIMEOUT_SECONDS = 15;
+    private static final Duration RETRY_DELAY = Duration.ofSeconds(3);
+
+    private final JsonMapper json = JsonMapper.builder().build();
 
     @Inject
     EmbeddedIpfs ipfs;
@@ -52,6 +65,66 @@ public class PeerDiscovery {
                 }
             });
         }
+    }
+
+    void joinConfiguredNodes(@Observes StartupEvent event) {
+        for (String url : config.discovery().nodes().orElse(List.of())) {
+            Thread.ofVirtual().name("nabu-chat-join-" + url).start(() -> {
+                long deadline = System.nanoTime() + config.discovery().nodesTimeout().toNanos();
+                while (true) {
+                    try {
+                        String peer = joinNode(url);
+                        LOG.infof("Joined node %s (%s)", url, peer);
+                        return;
+                    } catch (Exception e) {
+                        if (System.nanoTime() > deadline) {
+                            LOG.warnf("Could not join node %s: %s", url, e.getMessage());
+                            return;
+                        }
+                        LOG.debugf("Node %s not reachable yet: %s", url, e.getMessage());
+                    }
+                    try {
+                        Thread.sleep(RETRY_DELAY);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            });
+        }
+    }
+
+    /**
+     * Reads another node's addresses from its HTTP API ({@code GET <baseUrl>/api/node}) and connects
+     * to the first one that answers. Blocks until connected.
+     *
+     * @param baseUrl the node's base URL, such as {@code http://node-a:8080}
+     * @return the node's Peer ID
+     * @throws IOException if the node cannot be read or none of its addresses can be dialled
+     */
+    public String joinNode(String baseUrl) throws IOException, InterruptedException {
+        URI uri = URI.create(baseUrl.replaceAll("/+$", "") + "/api/node");
+        JsonNode node;
+        // Nodes are usually on the same network, so do not route through a system HTTP proxy.
+        try (HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)
+                .connectTimeout(Duration.ofSeconds(5)).build()) {
+            HttpResponse<String> response = client.send(
+                    HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new IOException(uri + " answered HTTP " + response.statusCode());
+            }
+            node = json.readTree(response.body());
+        }
+        IOException failure = new IOException(uri + " lists no reachable address");
+        for (JsonNode address : node.path("addresses")) {
+            try {
+                return connect(address.asString()).toCompletableFuture().join();
+            } catch (RuntimeException e) {
+                failure.addSuppressed(e);
+            }
+        }
+        throw failure;
     }
 
     /**
