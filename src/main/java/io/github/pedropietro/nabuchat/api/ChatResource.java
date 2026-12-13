@@ -113,22 +113,43 @@ public class ChatResource {
     }
 
     /**
-     * The node's listen addresses, with wildcard IPs ({@code 0.0.0.0}) replaced by this machine's
-     * IPv4 addresses, so they can be pasted into another node.
+     * The node's listen addresses, with wildcard IPs replaced by this machine's IPv4 addresses, so
+     * they can be pasted into another node.
      */
     List<String> shareableAddresses() {
+        return shareable(swarm.getSwarmAddresses(), localIpv4Addresses());
+    }
+
+    /**
+     * Replaces wildcard listen addresses with one address per local IPv4.
+     *
+     * <p>The swarm listens on {@code /ip4/0.0.0.0}, but on a dual-stack host the socket is IPv6 and
+     * libp2p reports it as {@code /ip6/::}. That socket still accepts IPv4, so both wildcards map to
+     * the IPv4 addresses.
+     */
+    static List<String> shareable(List<String> listenAddresses, List<String> localIpv4) {
         Set<String> result = new LinkedHashSet<>();
-        for (String address : swarm.getSwarmAddresses()) {
-            if (address.startsWith("/ip4/0.0.0.0/")) {
-                String rest = address.substring("/ip4/0.0.0.0".length());
-                for (String ip : localIpv4Addresses()) {
+        for (String address : listenAddresses) {
+            String rest = wildcardSuffix(address);
+            if (rest == null) {
+                result.add(address);
+            } else {
+                for (String ip : localIpv4) {
                     result.add("/ip4/" + ip + rest);
                 }
-            } else {
-                result.add(address);
             }
         }
         return new ArrayList<>(result);
+    }
+
+    /** What follows the IP of a wildcard address, such as {@code /tcp/4001/p2p/...}, or null. */
+    private static String wildcardSuffix(String address) {
+        for (String wildcard : List.of("/ip4/0.0.0.0/", "/ip6/::/")) {
+            if (address.startsWith(wildcard)) {
+                return address.substring(wildcard.length() - 1);
+            }
+        }
+        return null;
     }
 
     private static List<String> localIpv4Addresses() {
