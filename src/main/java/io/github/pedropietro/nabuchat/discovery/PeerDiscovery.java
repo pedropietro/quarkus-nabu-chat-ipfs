@@ -180,6 +180,18 @@ public class PeerDiscovery {
     }
 
     /**
+     * Announces this node in the DHT as a provider of {@link Rendezvous#CID}, with the addresses
+     * other nodes can dial. Not {@code PeerAddresses.fromHost}: that carries the wildcard listen
+     * address, which nobody can dial.
+     */
+    public void announce() throws Exception {
+        Host host = ipfs.node;
+        PeerAddresses self = new PeerAddresses(Multihash.deserialize(host.getPeerId().getBytes()),
+                addresses.announced());
+        ipfs.dht.provideBlock(Rendezvous.CID, host, self).get(60, TimeUnit.SECONDS);
+    }
+
+    /**
      * Announces this node at the rendezvous key and dials the chat nodes found there.
      *
      * @return how many new peers were dialled
@@ -187,11 +199,7 @@ public class PeerDiscovery {
     public int discoverViaDht() {
         Host host = ipfs.node;
         try {
-            // Not PeerAddresses.fromHost: that announces the wildcard listen address, which nobody can dial.
-            PeerAddresses self = new PeerAddresses(Multihash.deserialize(host.getPeerId().getBytes()),
-                    addresses.announced());
-            ipfs.dht.provideBlock(Rendezvous.CID, host, self)
-                    .get(60, TimeUnit.SECONDS);
+            announce();
         } catch (Exception e) {
             LOG.debugf("Could not announce this node in the DHT: %s", e.getMessage());
         }

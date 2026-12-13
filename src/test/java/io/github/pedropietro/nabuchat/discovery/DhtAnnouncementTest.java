@@ -43,15 +43,22 @@ class DhtAnnouncementTest {
         try (TestPeers.Peer relay = TestPeers.start(); TestPeers.Peer other = TestPeers.start()) {
             connectToRelay(relay);
             other.connect(relay);
-            discovery.discoverViaDht();
+            discovery.announce();
 
-            List<PeerAddresses> providers = other.ipfs().dht
-                    .findProviders(Rendezvous.CID, other.ipfs().node, 10).get(30, TimeUnit.SECONDS);
-            List<String> announced = providers.stream()
-                    .filter(p -> p.peerId.toBase58().equals(chat.peerId()))
-                    .flatMap(p -> p.addresses.stream())
-                    .map(Object::toString)
-                    .toList();
+            List<String> announced = List.of();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (announced.isEmpty() && System.nanoTime() < deadline) {
+                List<PeerAddresses> providers = other.ipfs().dht
+                        .findProviders(Rendezvous.CID, other.ipfs().node, 10).get(30, TimeUnit.SECONDS);
+                announced = providers.stream()
+                        .filter(p -> p.peerId.toBase58().equals(chat.peerId()))
+                        .flatMap(p -> p.addresses.stream())
+                        .map(Object::toString)
+                        .toList();
+                if (announced.isEmpty()) {
+                    Thread.sleep(500);
+                }
+            }
 
             assertFalse(announced.isEmpty(), "this node is a provider");
             assertTrue(announced.stream().noneMatch(a -> a.startsWith("/ip4/0.0.0.0/") || a.startsWith("/ip6/::/")),
