@@ -3,15 +3,20 @@
 #   ./mvnw package          # builds target/quarkus-app, used by the image
 #   docker compose up --build
 #
+# Native executable instead of the JVM:
+#
+#   ./mvnw package -Dnative -Dquarkus.native.container-build=true
+#   NABU_CHAT_BUILD=native docker compose up --build
+#
 # Then open http://localhost:8081 and http://localhost:8082 and chat between them.
 # node-b reads node-a's addresses from its API (NABU_CHAT_DISCOVERY_NODES), so no Peer ID
 # has to be copied by hand. Each node keeps its key in its own volume.
 services:
   node-a:
-    image: ${NABU_CHAT_IMAGE:-nabu-chat:local}
+    image: ${NABU_CHAT_IMAGE:-nabu-chat:${NABU_CHAT_BUILD:-jvm}}
     build:
       context: .
-      dockerfile: src/main/docker/Dockerfile.jvm
+      dockerfile: src/main/docker/Dockerfile.${NABU_CHAT_BUILD:-jvm}
     environment:
       NABU_CHAT_NICKNAME: ana
     ports:
@@ -21,7 +26,7 @@ services:
       - node-a:/data
 
   node-b:
-    image: ${NABU_CHAT_IMAGE:-nabu-chat:local}
+    image: ${NABU_CHAT_IMAGE:-nabu-chat:${NABU_CHAT_BUILD:-jvm}}
     environment:
       NABU_CHAT_NICKNAME: bruno
       NABU_CHAT_DISCOVERY_NODES: http://node-a:8080

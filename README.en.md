@@ -17,13 +17,13 @@ The UI text is in Brazilian Portuguese.
 
 ## Run with Docker
 
-Each release publishes the image `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs`:
+Each release publishes the image `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs` in two flavours: `latest` (JVM) and `native` (native executable, starts in milliseconds and uses about 25 MB of memory):
 
 ```shell
 docker run --rm -p 8080:8080 -p 4001:4001 -v nabu-chat:/data ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:latest
 ```
 
-Port 8080 serves the UI and the API; 4001 is the libp2p swarm port that other peers need to reach. The node key lives in the `/data` volume, so the Peer ID survives restarts. Every variable under [Configuration](#configuration) can be passed with `-e`.
+Replace `:latest` with `:native` for the native flavour. Port 8080 serves the UI and the API; 4001 is the libp2p swarm port that other peers need to reach. The node key lives in the `/data` volume, so the Peer ID survives restarts. Every variable under [Configuration](#configuration) can be passed with `-e`.
 
 ### Two nodes with docker compose
 
@@ -34,7 +34,14 @@ Port 8080 serves the UI and the API; 4001 is the libp2p swarm port that other pe
 docker compose up --build
 ```
 
-Open <http://localhost:8081> and <http://localhost:8082> and chat between the two tabs. To use the published image instead of building it: `NABU_CHAT_IMAGE=ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:latest docker compose up --no-build`.
+Open <http://localhost:8081> and <http://localhost:8082> and chat between the two tabs. To run the native executable in both nodes:
+
+```shell
+./mvnw package -Dnative -Dquarkus.native.container-build=true
+NABU_CHAT_BUILD=native docker compose up --build
+```
+
+To use the published image instead of building it: `NABU_CHAT_IMAGE=ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:latest docker compose up --no-build`.
 
 ## Two instances without Docker
 
@@ -45,6 +52,15 @@ To try two instances on the same machine:
 NABU_CHAT_IDENTITY_FILE=/tmp/a.key NABU_CHAT_SWARM_PORT=4101 QUARKUS_HTTP_PORT=8081 java -jar target/quarkus-app/quarkus-run.jar
 NABU_CHAT_IDENTITY_FILE=/tmp/b.key NABU_CHAT_SWARM_PORT=4102 QUARKUS_HTTP_PORT=8082 java -jar target/quarkus-app/quarkus-run.jar
 ```
+
+### Native executable
+
+```shell
+./mvnw package -Dnative -Dquarkus.native.container-build=true
+./target/quarkus-nabu-chat-ipfs-*-runner
+```
+
+With `-Dquarkus.native.container-build=true`, Docker or Podman compiles the executable inside the Mandrel image, so no GraalVM install is needed. The result runs on Linux x86-64.
 
 Open <http://localhost:8081> and <http://localhost:8082>, copy an `/ip4/127.0.0.1/...` address from one and paste it into the other.
 
@@ -111,14 +127,13 @@ Other node options follow the extension's `quarkus.ipfs.*` keys.
 ```shell
 ./mvnw verify                                     # backend and packaging
 (cd src/main/webui && npm test -- --watch=false)  # Angular UI
+./mvnw verify -Dnative -Dquarkus.native.container-build=true  # *IT tests against the native executable
 ```
 
 ## Publishing a version
 
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it runs the tests, publishes the image `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:X.Y.Z` (and `latest`) and creates the GitHub release with `nabu-chat-X.Y.Z.zip` attached (run it with `java -jar nabu-chat-X.Y.Z/quarkus-run.jar`).
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it runs the tests, publishes the images `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:X.Y.Z` (and `latest`) and `:X.Y.Z-native` (and `native`), and creates the GitHub release with `nabu-chat-X.Y.Z.zip` (run it with `java -jar nabu-chat-X.Y.Z/quarkus-run.jar`) and the native executable `nabu-chat-X.Y.Z-linux-x86_64` attached.
 
 ```shell
 git tag v1.0.0 && git push origin v1.0.0
 ```
-
-Native executables (GraalVM) are not supported yet: Nabu and jvm-libp2p would need their own reflection configuration.

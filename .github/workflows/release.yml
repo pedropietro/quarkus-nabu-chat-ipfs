@@ -2,7 +2,9 @@ name: Release
 
 # Push a tag such as v1.0.0 to publish:
 # - the GitHub release, with the runnable application (nabu-chat-<version>.zip) attached;
-# - the container image ghcr.io/<owner>/<repo>:<version> and :latest.
+# - the native executable for Linux x86-64 (nabu-chat-<version>-linux-x86_64), also attached;
+# - the container images ghcr.io/<owner>/<repo>:<version> and :latest (JVM),
+#   and :<version>-native and :native (native executable).
 on:
   push:
     tags: ['v*']
@@ -53,20 +55,35 @@ jobs:
           cp -r target/quarkus-app "nabu-chat-$VERSION"
           zip -qr "nabu-chat-$VERSION.zip" "nabu-chat-$VERSION"
 
-      - name: Build and push the container image
+      - name: Build the JVM image
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker build -f src/main/docker/Dockerfile.jvm \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.version=$VERSION" \
             -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
-          docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
+
+      # Comes after the JVM image, since this build replaces the contents of target/.
+      - name: Build the native executable and test it
+        run: >-
+          ./mvnw -B clean verify -Dnative -Dquarkus.native.container-build=true
+          -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: Build the native image and push both images
+        run: |
+          docker build -f src/main/docker/Dockerfile.native \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            -t "$IMAGE:$VERSION-native" -t "$IMAGE:native" .
+          cp target/*-runner "nabu-chat-$VERSION-linux-x86_64"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for tag in "$VERSION" latest "$VERSION-native" native; do
+            docker push "$IMAGE:$tag"
+          done
 
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "nabu-chat-$VERSION.zip" \
+          gh release create "$GITHUB_REF_NAME" "nabu-chat-$VERSION.zip" "nabu-chat-$VERSION-linux-x86_64" \
             --title "nabu-chat $VERSION" --generate-notes \
-            --notes "Imagem / image: \`docker pull $IMAGE:$VERSION\`"
+            --notes "Imagens / images: \`docker pull $IMAGE:$VERSION\` (JVM), \`docker pull $IMAGE:$VERSION-native\` (nativo / native)"

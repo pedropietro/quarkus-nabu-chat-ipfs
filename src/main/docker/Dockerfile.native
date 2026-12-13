@@ -1,0 +1,39 @@
+####
+# Container image of nabu-chat as a native executable: starts in milliseconds and uses about a
+# third of the memory of the JVM image.
+#
+# Build the native executable first (Docker or Podman builds it, so no GraalVM install is needed),
+# then the image:
+#
+#   ./mvnw package -Dnative -Dquarkus.native.container-build=true
+#   docker build -f src/main/docker/Dockerfile.native -t nabu-chat:native .
+#
+# Run it:
+#
+#   docker run --rm -p 8080:8080 -p 4001:4001 -v nabu-chat:/data nabu-chat:native
+#
+# Port 8080 serves the web UI and API; port 4001 is the libp2p swarm that other nodes dial.
+# The node key is kept in /data/identity.key, so mount a volume there to keep the same Peer ID.
+# Every NABU_CHAT_* variable described in the README can be passed with -e.
+###
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.3
+
+# Same user as the JVM image, so a /data volume works with either image.
+WORKDIR /work/
+RUN mkdir -p /data \
+    && chown 185:0 /work /data \
+    && chmod 0770 /data \
+    && chmod "g+rwX" /work
+COPY --chown=185:0 --chmod=0755 target/*-runner /work/application
+
+ENV NABU_CHAT_IDENTITY_FILE=/data/identity.key \
+    NABU_CHAT_SWARM_PORT=4001
+
+USER 185
+VOLUME /data
+EXPOSE 8080 4001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+    CMD curl -fsS http://localhost:8080/q/health/ready || exit 1
+
+ENTRYPOINT ["./application", "-Dquarkus.http.host=0.0.0.0"]
