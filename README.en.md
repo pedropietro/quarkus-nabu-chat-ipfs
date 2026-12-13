@@ -174,7 +174,7 @@ To run them against the native executable: `NABU_CHAT_E2E_APP=../target/quarkus-
 
 ## Publishing a version
 
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it runs the tests, publishes the images `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:X.Y.Z` (and `latest`) and `:X.Y.Z-native` (and `native`), and creates the GitHub release with `nabu-chat-X.Y.Z.zip` (run it with `java -jar nabu-chat-X.Y.Z/quarkus-run.jar`) and the native executable `nabu-chat-X.Y.Z-linux-x86_64` attached.
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it runs the tests, publishes the images `ghcr.io/pedropietro/quarkus-nabu-chat-ipfs:X.Y.Z` (and `latest`) and `:X.Y.Z-native` (and `native`), and creates the GitHub release with `quarkus-nabu-chat-ipfs-X.Y.Z.zip` (run it with `java -jar quarkus-nabu-chat-ipfs-X.Y.Z/quarkus-run.jar`) and the native executable `quarkus-nabu-chat-ipfs-X.Y.Z-linux-x86_64` attached.
 
 ```shell
 git tag v1.0.0 && git push origin v1.0.0
