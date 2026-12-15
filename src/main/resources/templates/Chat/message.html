@@ -1,0 +1,8 @@
+<li class="message{#if message.own} own{/if}">
+  <div class="meta">
+    <strong>{message.author}</strong>
+    <code title="{message.peerId}">{message.peerId.shortPeerId}</code>
+    <time datetime="{message.sentAt}">{message.time}</time>
+  </div>
+  <p class="text">{message.text}</p>
+</li>

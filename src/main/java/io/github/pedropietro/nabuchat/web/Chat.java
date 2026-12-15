@@ -1,5 +1,6 @@
 package io.github.pedropietro.nabuchat.web;
 
+import io.github.pedropietro.nabuchat.chat.ChatMessage;
 import io.github.pedropietro.nabuchat.chat.ChatService;
 import io.github.pedropietro.nabuchat.discovery.NodeAddresses;
 import io.github.pedropietro.nabuchat.discovery.PeerDiscovery;
@@ -7,15 +8,26 @@ import io.github.pedropietro.nabuchat.discovery.PeerUnreachableException;
 import io.quarkiverse.renarde.htmx.HxController;
 import io.quarkus.qute.CheckedTemplate;
 import io.quarkus.qute.TemplateInstance;
+import io.smallrye.mutiny.Multi;
+import io.vertx.core.http.Cookie;
+import io.vertx.core.http.CookieSameSite;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.sse.OutboundSseEvent;
+import jakarta.ws.rs.sse.Sse;
+import java.time.Duration;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.jboss.resteasy.reactive.RestCookie;
 import org.jboss.resteasy.reactive.RestForm;
 import org.peergos.EmbeddedIpfs;
 
@@ -45,7 +57,15 @@ public class Chat extends HxController {
         static native TemplateInstance index$connect(ConnectForm connect);
 
         static native TemplateInstance index$composer(ComposerForm composer);
+
+        static native TemplateInstance message(MessageItem message);
     }
+
+    /** Remembers the nickname in the browser, since the node forgets it when it restarts. */
+    static final String NICKNAME_COOKIE = "nabu-chat-nickname";
+
+    /** Keeps idle streams open through proxies that close silent connections. */
+    static final Duration HEARTBEAT = Duration.ofSeconds(15);
 
     @Inject
     ChatService chat;
@@ -59,9 +79,19 @@ public class Chat extends HxController {
     @Inject
     EmbeddedIpfs ipfs;
 
+    @Inject
+    Sse sse;
+
     @GET
     @Path("")
-    public TemplateInstance index() {
+    public TemplateInstance index(@RestCookie(NICKNAME_COOKIE) String savedNickname) {
+        if (savedNickname != null && chat.nickname().isEmpty()) {
+            try {
+                chat.changeNickname(savedNickname);
+            } catch (IllegalArgumentException e) {
+                // A cookie this app did not write; ignore it.
+            }
+        }
         String connectError = flashed("connectError");
         String connectOk = flashed("connectOk");
         ConnectForm connect = connectError != null ? new ConnectForm(flashedOr("multiaddr", ""), false, connectError)
@@ -97,9 +127,12 @@ public class Chat extends HxController {
         } catch (IllegalArgumentException e) {
             form = new NicknameForm(nickname == null ? "" : nickname, e.getMessage());
         }
+        if (form.error() == null) {
+            rememberNickname(form.value());
+        }
         if (!isHxRequest()) {
             flash("nicknameError", form.error());
-            index();
+            index(null);
         }
         return Templates.index$nickname(form);
     }
@@ -126,7 +159,7 @@ public class Chat extends HxController {
         if (!isHxRequest()) {
             flash(form.ok() ? "connectOk" : "connectError", form.status());
             flash("multiaddr", form.value());
-            index();
+            index(null);
         }
         return Templates.index$connect(form);
     }
@@ -146,9 +179,32 @@ public class Chat extends HxController {
         if (!isHxRequest()) {
             flash("sendError", form.error());
             flash("draft", form.draft());
-            index();
+            index(null);
         }
         return Templates.index$composer(form);
+    }
+
+    /**
+     * New messages as server-sent events, each one the HTML of a message ready to append to the list.
+     * There is no history: the stream starts with the next message.
+     */
+    @GET
+    @Path("/messages")
+    @Produces(MediaType.SERVER_SENT_EVENTS)
+    public Multi<OutboundSseEvent> messages() {
+        Multi<OutboundSseEvent> messages = chat.messages()
+                .map(message -> sse.newEventBuilder().name("message")
+                        .data(Templates.message(MessageItem.of(message)).render()).build());
+        Multi<OutboundSseEvent> heartbeats = Multi.createFrom().ticks().every(HEARTBEAT)
+                .map(tick -> sse.newEventBuilder().comment("heartbeat").build());
+        return Multi.createBy().merging().streams(messages, heartbeats);
+    }
+
+    private void rememberNickname(String nickname) {
+        Cookie cookie = Cookie.cookie(NICKNAME_COOKIE, nickname == null ? "" : nickname)
+                .setPath("/").setHttpOnly(true).setSameSite(CookieSameSite.LAX)
+                .setMaxAge(nickname == null || nickname.isEmpty() ? 0 : Duration.ofDays(365).toSeconds());
+        response.addCookie(cookie);
     }
 
     private NodePanel nodePanel() {
@@ -199,6 +255,24 @@ public class Chat extends HxController {
      * @param roomPeers      Peer IDs of the connected peers in the chat room
      */
     public record NodePanel(String peerId, List<String> addresses, int connectedPeers, List<String> roomPeers) {
+    }
+
+    /**
+     * A message as the page shows it.
+     *
+     * @param author   nickname, "Anônimo" without one, or "Você" for this node's own messages
+     * @param sentAt   ISO-8601 instant; the page shows it in the browser's time zone
+     * @param time     hour and minute in UTC, shown until the browser formats {@code sentAt}
+     */
+    public record MessageItem(String peerId, String author, String text, String sentAt, String time, boolean own) {
+
+        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneOffset.UTC);
+
+        static MessageItem of(ChatMessage message) {
+            String author = message.own() ? "Você" : message.nickname().orElse("Anônimo");
+            return new MessageItem(message.peerId(), author, message.text(), message.sentAt().toString(),
+                    TIME.format(message.sentAt()), message.own());
+        }
     }
 
     /** The nickname form, with what the user typed and the error, if any. */

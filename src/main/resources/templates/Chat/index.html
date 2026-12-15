@@ -5,9 +5,12 @@
   <title>Nabu Chat</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/chat.css">
   <script src="/_static/htmx.org/dist/htmx.min.js" defer></script>
+  <script src="/_static/htmx-ext-sse/dist/sse.min.js" defer></script>
+  <script src="/js/chat.js" defer></script>
 </head>
-<body>
+<body hx-ext="sse">
 <div class="layout">
   <header class="topbar">
     <div>
@@ -17,7 +20,9 @@
     {#fragment id=status}
     <p class="status online" id="room-status" aria-live="polite"
        hx-get="{uri:Chat.status()}" hx-trigger="every 5s, node-changed from:body" hx-swap="outerHTML">
-      {node.roomPeers.size} {#if node.roomPeers.size == 1}peer{#else}peers{/if} na sala
+      <span class="live-only">{node.roomPeers.size} {#if node.roomPeers.size == 1}peer{#else}peers{/if} na sala</span>
+      <span class="offline-only">Conectando…</span>
+      <span class="error-only">Sem conexão com o nó local</span>
     </p>
     {/fragment}
   </header>
@@ -95,7 +100,8 @@
   </aside>
 
   <main class="chat">
-    <ol class="messages" aria-live="polite" data-testid="messages">
+    <ol class="messages" id="messages" aria-live="polite" data-testid="messages"
+        sse-connect="{uri:Chat.messages()}" sse-swap="message" hx-swap="beforeend">
       <li class="empty">
         As mensagens aparecem aqui. Não há histórico: você vê o que for enviado a partir de agora.
       </li>
@@ -103,7 +109,7 @@
 
     {#fragment id=composer}
     <form class="composer" id="composer" action="{uri:Chat.send()}" method="post"
-          hx-post="{uri:Chat.send()}" hx-swap="outerHTML">
+          hx-post="{uri:Chat.send()}" hx-swap="outerHTML" hx-disabled-elt="find button">
       {#authenticityToken/}
       <label class="visually-hidden" for="draft">Mensagem</label>
       <textarea id="draft" name="text" rows="2" maxlength="2000"

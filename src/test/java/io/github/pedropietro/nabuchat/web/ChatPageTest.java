@@ -6,16 +6,24 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.pedropietro.nabuchat.chat.ChatService;
 import io.github.pedropietro.nabuchat.chat.TestPeers;
 import io.quarkiverse.ipfs.runtime.IpfsNodeInfo;
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
@@ -32,6 +40,9 @@ class ChatPageTest {
 
     @Inject
     IpfsNodeInfo nodeInfo;
+
+    @TestHTTPResource("/")
+    URI baseUri;
 
     @Inject
     ChatService chat;
@@ -111,6 +122,53 @@ class ChatPageTest {
     }
 
     @Test
+    void remembersTheNicknameInACookie() {
+        Response saved = form().formParam("nickname", "Ana").post("/v2/nickname");
+        assertEquals("Ana", saved.getCookie(Chat.NICKNAME_COOKIE));
+
+        // The node restarted and forgot it: the page puts it back.
+        chat.changeNickname(null);
+        given().cookie(Chat.NICKNAME_COOKIE, "Ana").get("/v2").then().body(containsString("value=\"Ana\""));
+        assertEquals("Ana", chat.nickname().orElseThrow());
+
+        // A nickname the node already has wins over the cookie.
+        given().cookie(Chat.NICKNAME_COOKIE, "Beto").get("/v2").then().body(containsString("value=\"Ana\""));
+
+        Response cleared = form().formParam("nickname", "").post("/v2/nickname");
+        assertTrue(cleared.getDetailedCookie(Chat.NICKNAME_COOKIE).getMaxAge() == 0);
+    }
+
+    @Test
+    void streamsNewMessagesAsHtml() throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        HttpRequest request = HttpRequest.newBuilder(baseUri.resolve("/v2/messages"))
+                .header("Accept", "text/event-stream").build();
+        HttpResponse<java.util.stream.Stream<String>> response = client.send(request,
+                HttpResponse.BodyHandlers.ofLines());
+        assertEquals(200, response.statusCode());
+        List<String> lines = new CopyOnWriteArrayList<>();
+        Thread reader = Thread.ofVirtual().start(() -> response.body().forEach(lines::add));
+        try {
+            chat.changeNickname("Ana");
+            // Sent until the stream is surely subscribed: there is no history to catch up with.
+            awaitTrue(() -> {
+                form().formParam("text", "<b>olá</b>\nsegunda linha").post("/v2/send");
+                return lines.stream().anyMatch(line -> line.contains("segunda linha"));
+            });
+            String events = String.join("\n", lines);
+            assertTrue(events.contains("event:message"), events);
+            assertTrue(events.contains("<li class=\"message own\">"), events);
+            assertTrue(events.contains("<strong>Você</strong>"), events);
+            // HTML in the text is escaped, and the line break survives as two data lines.
+            assertTrue(events.contains("&lt;b&gt;olá&lt;/b&gt;"), events);
+            assertTrue(events.contains("data:segunda linha</p>"), events);
+        } finally {
+            response.body().close();
+            reader.interrupt();
+        }
+    }
+
+    @Test
     void reportsBadAddresses() {
         form().formParam("multiaddr", "isto não é um endereço").post("/v2/connect").then().statusCode(200)
                 .body(containsString("Multiaddr inválido"))
@@ -139,7 +197,7 @@ class ChatPageTest {
             given().header("HX-Request", "true").get("/v2/status").then().statusCode(200)
                     .body(matchesPattern("(?s).*[1-9]\\d* peers? na sala.*"));
 
-            var received = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            var received = new CopyOnWriteArrayList<String>();
             var subscription = chat.messages().subscribe().with(message -> received.add(message.text()));
             try {
                 form().formParam("text", "primeira linha\nsegunda linha").post("/v2/send").then().statusCode(200)

@@ -46,6 +46,10 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright test
 
+      - name: End-to-end tests of the Renarde page (/v2)
+        working-directory: e2e
+        run: NABU_CHAT_E2E_PATH=/v2 npx playwright test
+
   native:
     # Builds the native executable and runs the *IT integration and e2e tests against it.
     runs-on: ubuntu-latest
@@ -79,3 +83,4 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           NABU_CHAT_E2E_APP="$(ls ../target/*-runner)" npx playwright test
+          NABU_CHAT_E2E_APP="$(ls ../target/*-runner)" NABU_CHAT_E2E_PATH=/v2 npx playwright test
