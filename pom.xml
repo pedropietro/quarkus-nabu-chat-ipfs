@@ -16,7 +16,6 @@
         <quarkus.platform.version>4.0.2</quarkus.platform.version>
         <skipITs>true</skipITs>
         <quarkus-ipfs.version>1.0.1</quarkus-ipfs.version>
-        <quinoa.version>4.0.1</quinoa.version>
         <renarde.version>4.0.1</renarde.version>
         <htmx.version>2.0.11</htmx.version>
         <htmx-ext-sse.version>2.2.4</htmx-ext-sse.version>
@@ -52,11 +51,6 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-scheduler</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.quarkiverse.quinoa</groupId>
-            <artifactId>quarkus-quinoa</artifactId>
-            <version>${quinoa.version}</version>
         </dependency>
         <dependency>
             <groupId>io.quarkiverse.renarde</groupId>

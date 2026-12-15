@@ -3,8 +3,6 @@ import { nodeA, nodeB } from '../playwright.config';
 
 type NodeView = { peerId: string; addresses: string[]; roomPeers: string[] };
 
-// Which page to drive: the Angular UI at / or the Renarde page at /v2 while both exist.
-const uiPath = process.env.NABU_CHAT_E2E_PATH ?? '/';
 const urlA = `http://localhost:${nodeA.http}`;
 const urlB = `http://localhost:${nodeB.http}`;
 
@@ -18,7 +16,7 @@ async function nodeInfo(request: APIRequestContext, baseUrl: string): Promise<No
 async function openUi(browser: Browser, baseUrl: string): Promise<Page> {
   const context = await browser.newContext({ baseURL: baseUrl });
   const page = await context.newPage();
-  await page.goto(uiPath);
+  await page.goto('/');
   await expect(page.getByTestId('peer-id')).toBeVisible();
   // The room status shows once the WebSocket is open. Messages sent before that are not replayed,
   // so tests must not send anything until then.

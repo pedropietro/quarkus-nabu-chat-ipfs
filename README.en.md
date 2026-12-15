@@ -2,7 +2,7 @@
 
 [Português](README.md) · **English**
 
-Public peer-to-peer chat that runs an embedded IPFS node ([Peergos Nabu](https://github.com/Peergos/nabu)) inside a Quarkus application, through the [quarkus-ipfs](https://github.com/pedropietro/quarkus-ipfs) extension. The UI is an Angular app served by [Quarkus Quinoa](https://github.com/quarkiverse/quarkus-quinoa). Inspired by [nabu-chat](https://github.com/Peergos/nabu-chat).
+Public peer-to-peer chat that runs an embedded IPFS node ([Peergos Nabu](https://github.com/Peergos/nabu)) inside a Quarkus application, through the [quarkus-ipfs](https://github.com/pedropietro/quarkus-ipfs) extension. The UI is rendered on the server by [Quarkus Renarde](https://github.com/quarkiverse/quarkus-renarde) with Qute templates and [htmx](https://htmx.org), with no frontend build. Inspired by [nabu-chat](https://github.com/Peergos/nabu-chat).
 
 ![Nabu Chat with two instances talking](docs/screenshot.png)
 
@@ -69,6 +69,7 @@ Open <http://localhost:8081> and <http://localhost:8082>, copy an `/ip4/127.0.0.
 - **Identity**: the embedded node's Peer ID is the chat identity. The key is kept in `~/.nabu-chat/identity.key` (created on first use, readable by the owner only), so the Peer ID does not change across restarts. The nickname is optional and signed with the message; since nicknames are not unique, the UI shows both.
 - **Public room**: messages travel as HTTP requests over libp2p streams, through Nabu's `/http` protocol, as in Peergos' nabu-chat. Each message is signed with the author's key and sent to every peer in the room. A node that receives a new message checks the signature, shows it and relays it to its other peers, so it crosses the network even when the author is not linked to everyone. Each node remembers recent ids to drop duplicates, and a hop counter limits relaying.
 - **No history**: nothing is stored. Someone joining the room only sees messages sent from then on.
+- **UI**: the page is built on the server (`templates/Chat/index.html`). The nickname, connect and send forms use htmx and get back only the part that changes; without JavaScript they still work through redirects. New messages arrive over SSE (`GET /messages`), already as HTML. A small `chat.js` handles keyboard shortcuts, copy buttons and times in the browser's time zone. The nickname is kept in a cookie so it comes back when the node restarts.
 - **Peer discovery**: see the section below.
 
 ## How peers find each other
@@ -104,7 +105,8 @@ The HTTP port (8080) does not need to be exposed to peers: it serves the UI and 
 ## Requirements
 
 - Java 25
-- Node.js 22.22+ or 24.15+ (Quinoa installs the frontend dependencies itself)
+
+Node.js is not needed to build: htmx comes as a Maven dependency ([mvnpm](https://mvnpm.org)). Only the end-to-end tests use it.
 
 Nabu's libp2p dependencies come from [JitPack](https://jitpack.io), already declared in `pom.xml`.
 
@@ -114,7 +116,7 @@ Nabu's libp2p dependencies come from [JitPack](https://jitpack.io), already decl
 ./mvnw quarkus:dev
 ```
 
-Open <http://localhost:8080>. Quinoa starts the Angular dev server along with Quarkus.
+Open <http://localhost:8080>. Changes to the Qute templates, the CSS and `chat.js` (under `src/main/resources`) show up when you reload the page.
 
 ## Package and run
 
@@ -150,11 +152,12 @@ Other node options follow the extension's `quarkus.ipfs.*` keys.
 | `WS /ws/chat` | New messages, sent and received, as JSON. |
 | `GET /q/health` | Health check, including the IPFS node state. |
 
+The page has its own routes (`/`, `/status`, `/peers`, `/nickname`, `/connect`, `/send` and the `/messages` SSE stream), with a CSRF token in its forms. The JSON API above is unchanged and needs no token.
+
 ## Tests
 
 ```shell
-./mvnw verify                                     # backend and packaging
-(cd src/main/webui && npm test -- --watch=false)  # Angular UI
+./mvnw verify                                     # backend, page and packaging
 ./mvnw verify -Dnative -Dquarkus.native.container-build=true  # *IT tests against the native executable
 ```
 

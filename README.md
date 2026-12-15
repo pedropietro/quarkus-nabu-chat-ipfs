@@ -2,7 +2,7 @@
 
 **Português** · [English](README.en.md)
 
-Chat público ponto a ponto que roda um nó IPFS embutido ([Peergos Nabu](https://github.com/Peergos/nabu)) dentro de uma aplicação Quarkus, através da extensão [quarkus-ipfs](https://github.com/pedropietro/quarkus-ipfs). A interface é um app Angular servido pelo [Quarkus Quinoa](https://github.com/quarkiverse/quarkus-quinoa). Inspirado no [nabu-chat](https://github.com/Peergos/nabu-chat).
+Chat público ponto a ponto que roda um nó IPFS embutido ([Peergos Nabu](https://github.com/Peergos/nabu)) dentro de uma aplicação Quarkus, através da extensão [quarkus-ipfs](https://github.com/pedropietro/quarkus-ipfs). A interface é renderizada no servidor pelo [Quarkus Renarde](https://github.com/quarkiverse/quarkus-renarde) com templates Qute e [htmx](https://htmx.org), sem build de frontend. Inspirado no [nabu-chat](https://github.com/Peergos/nabu-chat).
 
 ![Nabu Chat com duas instâncias conversando](docs/screenshot.png)
 
@@ -67,6 +67,7 @@ Abra <http://localhost:8081> e <http://localhost:8082>, copie um endereço `/ip4
 - **Identidade**: o Peer ID do nó embutido é a identidade no chat. A chave fica em `~/.nabu-chat/identity.key` (criada no primeiro uso, só o dono lê), então o Peer ID não muda entre reinícios. O apelido é opcional e vai assinado junto com a mensagem; como apelidos não são únicos, a interface mostra os dois.
 - **Sala pública**: as mensagens viajam como requisições HTTP sobre streams libp2p, pelo protocolo `/http` do Nabu, como no nabu-chat da Peergos. Cada mensagem é assinada com a chave do autor e enviada a todos os peers da sala. Quem recebe uma mensagem nova confere a assinatura, mostra e repassa aos seus outros peers, então ela atravessa a rede mesmo quando o autor não está ligado a todos. Cada nó lembra os ids recentes para descartar duplicatas, e um contador de saltos limita o repasse.
 - **Sem histórico**: nada é gravado. Quem entra na sala só vê as mensagens enviadas a partir dali.
+- **Interface**: a página é montada no servidor (`templates/Chat/index.html`). Os formulários de apelido, conexão e envio usam htmx e recebem de volta só o trecho que muda; sem JavaScript, continuam funcionando com redirecionamento. As mensagens novas chegam por SSE (`GET /messages`), já em HTML. Um `chat.js` pequeno cuida de atalhos de teclado, botões de copiar e da hora no fuso do navegador. O apelido fica num cookie para voltar quando o nó reinicia.
 - **Descoberta de peers**: veja a seção abaixo.
 
 ## Como os peers se encontram
@@ -102,7 +103,8 @@ A porta HTTP (8080) não precisa ficar exposta para os peers: ela serve a interf
 ## Requisitos
 
 - Java 25
-- Node.js 22.22+ ou 24.15+ (o Quinoa instala as dependências do frontend sozinho)
+
+Node.js não é necessário para compilar: o htmx vem como dependência Maven ([mvnpm](https://mvnpm.org)). Ele só é usado pelos testes e2e.
 
 As dependências libp2p do Nabu vêm do [JitPack](https://jitpack.io), já declarado no `pom.xml`.
 
@@ -112,7 +114,7 @@ As dependências libp2p do Nabu vêm do [JitPack](https://jitpack.io), já decla
 ./mvnw quarkus:dev
 ```
 
-Abra <http://localhost:8080>. O Quinoa sobe o servidor de desenvolvimento do Angular junto com o Quarkus.
+Abra <http://localhost:8080>. Mudanças nos templates Qute, no CSS e no `chat.js` (em `src/main/resources`) aparecem ao recarregar a página.
 
 ## Empacotar e rodar
 
@@ -148,11 +150,12 @@ As demais opções do nó seguem as chaves `quarkus.ipfs.*` da extensão.
 | `WS /ws/chat` | Mensagens novas, enviadas e recebidas, em JSON. |
 | `GET /q/health` | Health check, incluindo o estado do nó IPFS. |
 
+A página usa rotas próprias (`/`, `/status`, `/peers`, `/nickname`, `/connect`, `/send` e o SSE `/messages`), com token CSRF nos formulários. A API JSON acima não muda e não pede token.
+
 ## Testes
 
 ```shell
-./mvnw verify                                  # backend e empacotamento
-(cd src/main/webui && npm test -- --watch=false)  # interface Angular
+./mvnw verify                                  # backend, página e empacotamento
 ./mvnw verify -Dnative -Dquarkus.native.container-build=true  # testes *IT contra o executável nativo
 ```
 

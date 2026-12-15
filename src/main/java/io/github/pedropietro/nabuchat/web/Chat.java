@@ -37,7 +37,7 @@ import org.peergos.EmbeddedIpfs;
  * <p>Every form posts with htmx and gets back only the fragment it changes. Without JavaScript the same
  * forms still work: the action redirects to the page and the outcome travels in the flash scope.
  */
-@Path("/v2")
+@Path("/")
 public class Chat extends HxController {
 
     /** How long a form waits for the P2P network before giving up. */

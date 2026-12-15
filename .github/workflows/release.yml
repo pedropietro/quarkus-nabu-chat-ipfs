@@ -28,24 +28,11 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: src/main/webui/package-lock.json
-
       - name: Set the version from the tag
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           ./mvnw -B -q versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
-
-      - name: Test the Angular UI
-        working-directory: src/main/webui
-        run: |
-          npm ci
-          npm test -- --watch=false
 
       - name: Build and test the application
         run: ./mvnw -B verify

@@ -54,7 +54,7 @@ class ChatPageTest {
     /** Opens the page like a browser: keeps its cookies and the CSRF token of its forms. */
     @BeforeEach
     void openPage() {
-        Response page = given().get("/v2");
+        Response page = given().get("/");
         page.then().statusCode(200);
         // Only the CSRF cookie: the page also expires the flash cookie, which must not be sent back.
         cookies = Map.of("csrf-token", page.getCookie("csrf-token"));
@@ -72,7 +72,7 @@ class ChatPageTest {
     @Test
     void showsTheNode() {
         String peerId = nodeInfo.getPeerIdBase58();
-        given().get("/v2").then().statusCode(200)
+        given().get("/").then().statusCode(200)
                 .body(containsString("data-testid=\"peer-id\">" + peerId + "<"))
                 .body(containsString("/p2p/" + peerId))
                 .body(containsString("<label for=\"nickname\">Apelido</label>"))
@@ -91,18 +91,18 @@ class ChatPageTest {
     @Test
     void rejectsFormsWithoutTheCsrfToken() {
         given().cookies(cookies).header("HX-Request", "true").formParam("nickname", "Ana")
-                .post("/v2/nickname").then().statusCode(400);
+                .post("/nickname").then().statusCode(400);
         assertTrue(chat.nickname().isEmpty());
     }
 
     @Test
     void changesTheNicknameWithHtmx() {
-        form().formParam("nickname", "  Ana ").post("/v2/nickname").then().statusCode(200)
+        form().formParam("nickname", "  Ana ").post("/nickname").then().statusCode(200)
                 .body(allOf(containsString("id=\"nickname-form\""), containsString("value=\"Ana\""),
                         not(containsString("<html"))));
         assertTrue(chat.nickname().orElseThrow().equals("Ana"));
 
-        form().formParam("nickname", "x".repeat(40)).post("/v2/nickname").then().statusCode(200)
+        form().formParam("nickname", "x".repeat(40)).post("/nickname").then().statusCode(200)
                 .body(containsString("O apelido pode ter no máximo 32 caracteres"));
         assertTrue(chat.nickname().orElseThrow().equals("Ana"));
     }
@@ -110,38 +110,38 @@ class ChatPageTest {
     @Test
     void changesTheNicknameWithoutJavaScript() {
         Response redirect = withCsrf().redirects().follow(false).formParam("nickname", "x".repeat(40))
-                .post("/v2/nickname");
-        redirect.then().statusCode(303).header("Location", endsWith("/v2"));
+                .post("/nickname");
+        redirect.then().statusCode(303).header("Location", endsWith("/"));
         // The error comes back on the page through the flash cookie.
-        given().cookies(cookies).cookie("_renarde_flash", redirect.getCookie("_renarde_flash")).get("/v2").then()
+        given().cookies(cookies).cookie("_renarde_flash", redirect.getCookie("_renarde_flash")).get("/").then()
                 .body(containsString("O apelido pode ter no máximo 32 caracteres"));
 
-        withCsrf().redirects().follow(false).formParam("nickname", "Beto").post("/v2/nickname")
+        withCsrf().redirects().follow(false).formParam("nickname", "Beto").post("/nickname")
                 .then().statusCode(303);
-        given().get("/v2").then().body(containsString("value=\"Beto\""));
+        given().get("/").then().body(containsString("value=\"Beto\""));
     }
 
     @Test
     void remembersTheNicknameInACookie() {
-        Response saved = form().formParam("nickname", "Ana").post("/v2/nickname");
+        Response saved = form().formParam("nickname", "Ana").post("/nickname");
         assertEquals("Ana", saved.getCookie(Chat.NICKNAME_COOKIE));
 
         // The node restarted and forgot it: the page puts it back.
         chat.changeNickname(null);
-        given().cookie(Chat.NICKNAME_COOKIE, "Ana").get("/v2").then().body(containsString("value=\"Ana\""));
+        given().cookie(Chat.NICKNAME_COOKIE, "Ana").get("/").then().body(containsString("value=\"Ana\""));
         assertEquals("Ana", chat.nickname().orElseThrow());
 
         // A nickname the node already has wins over the cookie.
-        given().cookie(Chat.NICKNAME_COOKIE, "Beto").get("/v2").then().body(containsString("value=\"Ana\""));
+        given().cookie(Chat.NICKNAME_COOKIE, "Beto").get("/").then().body(containsString("value=\"Ana\""));
 
-        Response cleared = form().formParam("nickname", "").post("/v2/nickname");
+        Response cleared = form().formParam("nickname", "").post("/nickname");
         assertTrue(cleared.getDetailedCookie(Chat.NICKNAME_COOKIE).getMaxAge() == 0);
     }
 
     @Test
     void streamsNewMessagesAsHtml() throws Exception {
         HttpClient client = HttpClient.newHttpClient();
-        HttpRequest request = HttpRequest.newBuilder(baseUri.resolve("/v2/messages"))
+        HttpRequest request = HttpRequest.newBuilder(baseUri.resolve("/messages"))
                 .header("Accept", "text/event-stream").build();
         HttpResponse<java.util.stream.Stream<String>> response = client.send(request,
                 HttpResponse.BodyHandlers.ofLines());
@@ -152,7 +152,7 @@ class ChatPageTest {
             chat.changeNickname("Ana");
             // Sent until the stream is surely subscribed: there is no history to catch up with.
             awaitTrue(() -> {
-                form().formParam("text", "<b>olá</b>\nsegunda linha").post("/v2/send");
+                form().formParam("text", "<b>olá</b>\nsegunda linha").post("/send");
                 return lines.stream().anyMatch(line -> line.contains("segunda linha"));
             });
             String events = String.join("\n", lines);
@@ -170,37 +170,37 @@ class ChatPageTest {
 
     @Test
     void reportsBadAddresses() {
-        form().formParam("multiaddr", "isto não é um endereço").post("/v2/connect").then().statusCode(200)
+        form().formParam("multiaddr", "isto não é um endereço").post("/connect").then().statusCode(200)
                 .body(containsString("Multiaddr inválido"))
                 .body(containsString("value=\"isto não é um endereço\""));
         form().formParam("multiaddr", "/ip4/127.0.0.1/tcp/1/p2p/12D3KooWEooYUUPGhPPhy5nW6jU6uLa2Yg2PW1z7oAZ2XMNi6U39")
-                .post("/v2/connect").then().statusCode(200)
+                .post("/connect").then().statusCode(200)
                 .body(containsString("Não foi possível conectar ao peer"));
     }
 
     @Test
     void keepsTheDraftWhenTheMessageIsRejected() {
-        form().formParam("text", "   ").post("/v2/send").then().statusCode(200)
+        form().formParam("text", "   ").post("/send").then().statusCode(200)
                 .body(containsString("A mensagem não pode ficar vazia"));
     }
 
     @Test
     void connectsToAPeerAndSendsAMessage() throws Exception {
         try (TestPeers.Peer peer = TestPeers.startInRoom()) {
-            form().formParam("multiaddr", peer.address()).post("/v2/connect").then().statusCode(200)
+            form().formParam("multiaddr", peer.address()).post("/connect").then().statusCode(200)
                     .header("HX-Trigger", "node-changed")
                     .body(containsString("Conectado a " + PeerLabel.shortPeerId(peer.peerId())))
                     .body(containsString("class=\"ok\""));
             awaitTrue(() -> chat.roomPeers().contains(peer.peerId()));
-            given().header("HX-Request", "true").get("/v2/peers").then().statusCode(200)
+            given().header("HX-Request", "true").get("/peers").then().statusCode(200)
                     .body(containsString(peer.peerId()));
-            given().header("HX-Request", "true").get("/v2/status").then().statusCode(200)
+            given().header("HX-Request", "true").get("/status").then().statusCode(200)
                     .body(matchesPattern("(?s).*[1-9]\\d* peers? na sala.*"));
 
             var received = new CopyOnWriteArrayList<String>();
             var subscription = chat.messages().subscribe().with(message -> received.add(message.text()));
             try {
-                form().formParam("text", "primeira linha\nsegunda linha").post("/v2/send").then().statusCode(200)
+                form().formParam("text", "primeira linha\nsegunda linha").post("/send").then().statusCode(200)
                         .body(containsString("<textarea"))
                         .body(not(containsString("primeira linha")));
                 awaitTrue(() -> received.contains("primeira linha\nsegunda linha"));

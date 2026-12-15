@@ -34,27 +34,27 @@ class PackagedPageIT {
 
     @Test
     void rendersThePageAndPostsForms() {
-        Response page = given().get("/v2");
+        Response page = given().get("/");
         page.then().statusCode(200)
                 .body(containsString("data-testid=\"peer-id\">12D3KooW"))
-                .body(containsString("hx-post=\"/v2/send\""));
+                .body(containsString("hx-post=\"/send\""));
         Matcher token = CSRF_FIELD.matcher(page.asString());
         assertTrue(token.find(), "the forms carry a CSRF token");
 
         given().cookie("csrf-token", page.getCookie("csrf-token")).header("HX-Request", "true")
                 .formParam(token.group(1), token.group(2)).formParam("multiaddr", "nada")
-                .post("/v2/connect").then().statusCode(200).body(containsString("Multiaddr inválido"));
+                .post("/connect").then().statusCode(200).body(containsString("Multiaddr inválido"));
         given().header("HX-Request", "true").formParam("multiaddr", "nada")
-                .post("/v2/connect").then().statusCode(400);
+                .post("/connect").then().statusCode(400);
     }
 
     @Test
     void streamsSentMessages() throws Exception {
-        Response page = given().get("/v2");
+        Response page = given().get("/");
         Matcher token = CSRF_FIELD.matcher(page.asString());
         assertTrue(token.find());
         HttpResponse<Stream<String>> stream = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(baseUri.resolve("/v2/messages")).header("Accept", "text/event-stream").build(),
+                HttpRequest.newBuilder(baseUri.resolve("/messages")).header("Accept", "text/event-stream").build(),
                 HttpResponse.BodyHandlers.ofLines());
         List<String> lines = new CopyOnWriteArrayList<>();
         Thread reader = Thread.ofVirtual().start(() -> stream.body().forEach(lines::add));
@@ -64,7 +64,7 @@ class PackagedPageIT {
                 assertTrue(System.nanoTime() < deadline, "no message on the stream: " + lines);
                 given().cookie("csrf-token", page.getCookie("csrf-token")).header("HX-Request", "true")
                         .formParam(token.group(1), token.group(2)).formParam("text", "pelo SSE")
-                        .post("/v2/send").then().statusCode(200);
+                        .post("/send").then().statusCode(200);
                 Thread.sleep(200);
             }
             assertTrue(lines.contains("event:message"), String.join("\n", lines));

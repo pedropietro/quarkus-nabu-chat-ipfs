@@ -26,15 +26,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            src/main/webui/package-lock.json
-            e2e/package-lock.json
-
-      - name: Test the Angular UI
-        working-directory: src/main/webui
-        run: |
-          npm ci
-          npm test -- --watch=false
+          cache-dependency-path: e2e/package-lock.json
 
       - name: Build and test the application
         run: ./mvnw -B verify
@@ -45,10 +37,6 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npx playwright test
-
-      - name: End-to-end tests of the Renarde page (/v2)
-        working-directory: e2e
-        run: NABU_CHAT_E2E_PATH=/v2 npx playwright test
 
   native:
     # Builds the native executable and runs the *IT integration and e2e tests against it.
@@ -68,9 +56,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            src/main/webui/package-lock.json
-            e2e/package-lock.json
+          cache-dependency-path: e2e/package-lock.json
 
       - name: Build the native executable and test it
         run: >-
@@ -83,4 +69,3 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           NABU_CHAT_E2E_APP="$(ls ../target/*-runner)" npx playwright test
-          NABU_CHAT_E2E_APP="$(ls ../target/*-runner)" NABU_CHAT_E2E_PATH=/v2 npx playwright test
