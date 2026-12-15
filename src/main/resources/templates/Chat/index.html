@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Nabu Chat</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/chat.css">
+  <script src="/_static/htmx.org/dist/htmx.min.js" defer></script>
+  <script src="/_static/htmx-ext-sse/dist/sse.min.js" defer></script>
+  <script src="/js/chat.js" defer></script>
+</head>
+<body hx-ext="sse">
+<div class="layout">
+  <header class="topbar">
+    <div>
+      <h1>Nabu Chat</h1>
+      <p class="tagline">Sala pública ponto a ponto sobre IPFS</p>
+    </div>
+    {#fragment id=status}
+    <p class="status online" id="room-status" aria-live="polite"
+       hx-get="{uri:Chat.status()}" hx-trigger="every 5s, node-changed from:body" hx-swap="outerHTML">
+      <span class="live-only">{node.roomPeers.size} {#if node.roomPeers.size == 1}peer{#else}peers{/if} na sala</span>
+      <span class="offline-only">Conectando…</span>
+      <span class="error-only">Sem conexão com o nó local</span>
+    </p>
+    {/fragment}
+  </header>
+
+  <aside class="sidebar">
+    <section class="card">
+      <h2>Você</h2>
+      {#fragment id=nickname}
+      <form class="row" id="nickname-form" action="{uri:Chat.nickname()}" method="post"
+            hx-post="{uri:Chat.nickname()}" hx-swap="outerHTML">
+        {#authenticityToken/}
+        <label for="nickname">Apelido</label>
+        <input id="nickname" name="nickname" maxlength="32" placeholder="Opcional" value="{nickname.value}">
+        <button type="submit">Salvar</button>
+        {#if nickname.error}
+        <p class="error">{nickname.error}</p>
+        {/if}
+      </form>
+      {/fragment}
+      <p class="hint">Apelidos não são únicos: confira sempre o Peer ID.</p>
+
+      <h3>Peer ID</h3>
+      <button type="button" class="copyable" data-copy="{node.peerId}" title="Copiar">
+        <code data-testid="peer-id">{node.peerId}</code>
+        <span class="copy-hint">Copiar</span>
+      </button>
+
+      <h3>Seus endereços</h3>
+      <p class="hint">Envie um deles para alguém conectar a você.</p>
+      <ul class="addresses">
+        {#for address in node.addresses}
+        <li>
+          <button type="button" class="copyable" data-copy="{address}" title="Copiar">
+            <code>{address}</code>
+            <span class="copy-hint">Copiar</span>
+          </button>
+        </li>
+        {/for}
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Conectar a um peer</h2>
+      {#fragment id=connect}
+      <form class="stack" id="connect-form" action="{uri:Chat.connect()}" method="post"
+            hx-post="{uri:Chat.connect()}" hx-swap="outerHTML" hx-disabled-elt="find button">
+        {#authenticityToken/}
+        <label for="multiaddr">Multiaddr</label>
+        <input id="multiaddr" name="multiaddr" placeholder="/ip4/…/tcp/4001/p2p/12D3KooW…" value="{connect.value}">
+        <button type="submit">Conectar</button>
+        {#if connect.status}
+        <p class="{#if connect.ok}ok{#else}error{/if}">{connect.status}</p>
+        {/if}
+      </form>
+      {/fragment}
+      <p class="hint">Peers da sala também são encontrados sozinhos pelo DHT do IPFS.</p>
+    </section>
+
+    {#fragment id=peers}
+    <section class="card" id="room-peers-card"
+             hx-get="{uri:Chat.peers()}" hx-trigger="every 5s, node-changed from:body" hx-swap="outerHTML">
+      <h2>Peers na sala</h2>
+      {#if node.roomPeers}
+      <ul class="peers" data-testid="room-peers">
+        {#for peer in node.roomPeers}
+        <li><code title="{peer}">{peer}</code></li>
+        {/for}
+      </ul>
+      {#else}
+      <p class="hint">Ninguém por aqui ainda.</p>
+      {/if}
+      <p class="hint">{node.connectedPeers} conexões IPFS no total.</p>
+    </section>
+    {/fragment}
+  </aside>
+
+  <main class="chat">
+    <ol class="messages" id="messages" aria-live="polite" data-testid="messages"
+        sse-connect="{uri:Chat.messages()}" sse-swap="message" hx-swap="beforeend">
+      <li class="empty">
+        As mensagens aparecem aqui. Não há histórico: você vê o que for enviado a partir de agora.
+      </li>
+    </ol>
+
+    {#fragment id=composer}
+    <form class="composer" id="composer" action="{uri:Chat.send()}" method="post"
+          hx-post="{uri:Chat.send()}" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {#authenticityToken/}
+      <label class="visually-hidden" for="draft">Mensagem</label>
+      <textarea id="draft" name="text" rows="2" maxlength="2000"
+                placeholder="Escreva uma mensagem. Enter envia, Shift+Enter quebra a linha.">{composer.draft}</textarea>
+      <button type="submit">Enviar</button>
+      {#if composer.error}
+      <p class="error composer-error">{composer.error}</p>
+      {/if}
+    </form>
+    {/fragment}
+  </main>
+</div>
+</body>
+</html>

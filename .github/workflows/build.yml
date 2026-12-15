@@ -26,15 +26,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            src/main/webui/package-lock.json
-            e2e/package-lock.json
-
-      - name: Test the Angular UI
-        working-directory: src/main/webui
-        run: |
-          npm ci
-          npm test -- --watch=false
+          cache-dependency-path: e2e/package-lock.json
 
       - name: Build and test the application
         run: ./mvnw -B verify
@@ -64,9 +56,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            src/main/webui/package-lock.json
-            e2e/package-lock.json
+          cache-dependency-path: e2e/package-lock.json
 
       - name: Build the native executable and test it
         run: >-

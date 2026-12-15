@@ -1,4 +1,10 @@
-:host {
+/* Styles of the chat page (templates/Chat/index.html). */
+html,
+body {
+  margin: 0;
+}
+
+body {
   --border: #d9e2ec;
   --muted: #52606d;
   --accent: #0b7285;
@@ -17,17 +23,16 @@
 }
 
 .topbar {
-  grid-column: 1 / -1;
+  grid-column: 1/-1;
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 0.75rem 1.25rem;
   border-bottom: 1px solid var(--border);
-
-  h1 {
-    margin: 0;
-    font-size: 1.25rem;
-  }
+}
+.topbar h1 {
+  margin: 0;
+  font-size: 1.25rem;
 }
 
 .tagline,
@@ -41,16 +46,15 @@
   margin: 0;
   font-size: 0.9rem;
   color: var(--muted);
-
-  &.online::before {
-    content: '';
-    display: inline-block;
-    width: 0.6rem;
-    height: 0.6rem;
-    margin-right: 0.4rem;
-    border-radius: 50%;
-    background: #2f9e44;
-  }
+}
+.status.online::before {
+  content: "";
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: #2f9e44;
 }
 
 .sidebar {
@@ -66,27 +70,24 @@
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   padding: 0.75rem 1rem;
-
-  h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1rem;
-  }
-
-  h3 {
-    margin: 0.75rem 0 0.25rem;
-    font-size: 0.85rem;
-  }
+}
+.card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.card h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.85rem;
 }
 
 .row {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-
-  input {
-    flex: 1;
-    min-width: 0;
-  }
+}
+.row input {
+  flex: 1;
+  min-width: 0;
 }
 
 .stack {
@@ -116,11 +117,10 @@ button {
   background: var(--accent);
   color: white;
   cursor: pointer;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .copyable {
@@ -133,17 +133,15 @@ button {
   background: #f5f7fa;
   color: inherit;
   text-align: left;
-
-  code {
-    overflow-wrap: anywhere;
-    font-size: 0.75rem;
-  }
-
-  .copy-hint {
-    font-size: 0.7rem;
-    color: var(--accent);
-    white-space: nowrap;
-  }
+}
+.copyable code {
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+.copyable .copy-hint {
+  font-size: 0.7rem;
+  color: var(--accent);
+  white-space: nowrap;
 }
 
 ul {
@@ -183,29 +181,25 @@ ul {
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   align-self: flex-start;
-
-  &.own {
-    align-self: flex-end;
-    background: var(--own);
-  }
-
-  .meta {
-    display: flex;
-    gap: 0.5rem;
-    align-items: baseline;
-    font-size: 0.8rem;
-
-    code,
-    time {
-      color: var(--muted);
-    }
-  }
-
-  .text {
-    margin: 0.25rem 0 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
+}
+.message.own {
+  align-self: flex-end;
+  background: var(--own);
+}
+.message .meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  font-size: 0.8rem;
+}
+.message .meta code,
+.message .meta time {
+  color: var(--muted);
+}
+.message .text {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .empty {
@@ -220,11 +214,10 @@ ul {
   gap: 0.5rem;
   padding: 0.75rem 1.25rem;
   border-top: 1px solid var(--border);
-
-  textarea {
-    flex: 1;
-    resize: none;
-  }
+}
+.composer textarea {
+  flex: 1;
+  resize: none;
 }
 
 .composer-error {
@@ -257,17 +250,33 @@ ul {
     height: auto;
     min-height: 100vh;
   }
-
   .sidebar {
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
-
   .chat {
     min-height: 70vh;
   }
-
   .message {
     max-width: 90%;
   }
+}
+
+/* Until the message stream is open the page cannot show new messages, so it says so. */
+body:not(.live) .live-only,
+body.live .offline-only,
+body.node-error .live-only,
+body.node-error .offline-only,
+body:not(.node-error) .error-only {
+  display: none;
+}
+
+body:not(.live) .status.online::before,
+body.node-error .status.online::before {
+  display: none;
+}
+
+/* The placeholder goes away with the first message. */
+.messages:has(.message) .empty {
+  display: none;
 }

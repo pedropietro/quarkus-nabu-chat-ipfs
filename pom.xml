@@ -16,7 +16,9 @@
         <quarkus.platform.version>4.0.2</quarkus.platform.version>
         <skipITs>true</skipITs>
         <quarkus-ipfs.version>1.0.1</quarkus-ipfs.version>
-        <quinoa.version>4.0.1</quinoa.version>
+        <renarde.version>4.0.1</renarde.version>
+        <htmx.version>2.0.11</htmx.version>
+        <htmx-ext-sse.version>2.2.4</htmx-ext-sse.version>
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
     </properties>
 
@@ -51,9 +53,26 @@
             <artifactId>quarkus-scheduler</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.quarkiverse.quinoa</groupId>
-            <artifactId>quarkus-quinoa</artifactId>
-            <version>${quinoa.version}</version>
+            <groupId>io.quarkiverse.renarde</groupId>
+            <artifactId>quarkus-renarde</artifactId>
+            <version>${renarde.version}</version>
+        </dependency>
+        <dependency>
+            <!-- Serves the web libraries below at /_static/<name>/... without the version in the path -->
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-web-dependency-locator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mvnpm</groupId>
+            <artifactId>htmx.org</artifactId>
+            <version>${htmx.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mvnpm</groupId>
+            <artifactId>htmx-ext-sse</artifactId>
+            <version>${htmx-ext-sse.version}</version>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
